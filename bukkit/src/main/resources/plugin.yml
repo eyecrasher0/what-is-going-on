@@ -6,3 +6,12 @@ folia-supported: true
 author: EyeCrasher
 description: Share nearby players' vanilla menus with WIGO clients.
 website: https://github.com/EyeCrasher07/what-is-going-on
+commands:
+  wigo:
+    description: Show WIGO status or reload its configuration.
+    usage: /<command> <status|reload>
+    permission: wigo.admin
+permissions:
+  wigo.admin:
+    description: Use /wigo status and /wigo reload.
+    default: op

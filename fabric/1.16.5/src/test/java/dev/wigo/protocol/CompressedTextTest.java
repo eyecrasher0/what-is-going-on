@@ -70,6 +70,12 @@ public final class CompressedTextTest {
         try {check(CompressedText.readSafely(extra,1024).json().isEmpty()&&extra.readableBytes()==0,"Trailing data fails Minecraft instead of dropping WIGO");}
         finally {extra.release();}
         roundTrip(inventory,Wire.MAX_TEXT); // Reused inflater recovers after all rejected streams.
+        var warnings=new DecodeWarnings();long minute=60_000_000_000L,start=Long.MAX_VALUE-5;
+        String first=warnings.next(new io.netty.handler.codec.DecoderException("WIGO frame length"),start);
+        check(first!=null&&first.contains("WIGO frame length"),"Unreadable data is reported with its reason");
+        check(warnings.next(new IllegalStateException("x"),start+1)==null&&warnings.next(new IllegalStateException("x"),start+minute-1)==null,"Repeated failures do not flood the log");
+        String later=warnings.next(new IllegalStateException("private menu text"),start+minute);
+        check(later!=null&&later.contains("2 more")&&later.contains("IllegalStateException")&&!later.contains("private"),"Later warning counts skipped failures and hides received text");
         concurrent(inventory);
         System.out.println("WIGO compression: "+checks+" checks passed; JSON/payload bytes with Minecraft compression disabled: move "+move.getBytes(StandardCharsets.UTF_8).length+"/"+encode(new CompressedText.Payload(move,Wire.MAX_TEXT)).length+", full inventory "+inventory.getBytes(StandardCharsets.UTF_8).length+"/"+encode(shared).length);
     }

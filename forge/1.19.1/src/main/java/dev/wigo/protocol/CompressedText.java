@@ -169,7 +169,7 @@ public final class CompressedText {
     /** Invalid WIGO payloads are dropped without failing the Minecraft packet decoder. */
     public static Payload readSafely(FriendlyByteBuf buf,int maxChars) {
         try {return read(buf,maxChars);}
-        catch (RuntimeException invalid) {buf.skipBytes(buf.readableBytes());return new Payload(NetworkSessions.current()==null?"":"{\"op\":\"decode_error\"}",maxChars);}
+        catch (RuntimeException invalid) {buf.skipBytes(buf.readableBytes());DecodeWarnings.report(invalid);return new Payload(NetworkSessions.current()==null?"":"{\"op\":\"decode_error\"}",maxChars);}
     }
 
     private static int size(Frame value) {

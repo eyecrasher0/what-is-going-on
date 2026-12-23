@@ -19,11 +19,18 @@ public final class PlayerSharingScreen extends WigoScreen {
     private long lastRevision;
     private int ticks;
     private String query="",error="";
-    public PlayerSharingScreen(WigoSettingsScreen previous) {super(previous,"wigo.settings.players.title");}
+    /** The same list also edits whose panels this player hides locally. */
+    private final boolean hiding;
+    public PlayerSharingScreen(WigoSettingsScreen previous) {this(previous,false);}
+    public PlayerSharingScreen(WigoSettingsScreen previous,boolean hiding) {super(previous,hiding?"wigo.settings.hidden.title":"wigo.settings.players.title");this.hiding=hiding;}
+    private SharingRules.Mode selectedMode() {return hiding?SharingRules.Mode.BLACKLIST:Settings.rules().mode();}
+    private List<SharingRules.PlayerRef> listed(SharingRules.Mode mode) {return hiding?Settings.hiddenPlayers():Settings.players(mode);}
+    private boolean addPlayer(SharingRules.Mode mode,SharingRules.PlayerRef player) {return hiding?Settings.hidePlayer(player):Settings.addPlayer(mode,player);}
+    private void removePlayer(SharingRules.Mode mode,SharingRules.PlayerRef player) {if(hiding)Settings.unhidePlayer(player);else Settings.removePlayer(mode,player);}
     @Override protected int preferredHeight(){return 360;}
     @Override protected void init() {
         mode=button(new net.minecraft.util.text.StringTextComponent(""),()->{
-            var values=SharingRules.Mode.values();Settings.mode(values[(Settings.rules().mode().ordinal()+1)%values.length]);
+            var values=SharingRules.Mode.values();Settings.mode(values[(selectedMode().ordinal()+1)%values.length]);
             error="";refreshRows(false);
         },"wigo.settings.audience.description");
         search=addButton(new TextFieldWidget(font,0,0,100,20,new net.minecraft.util.text.TranslationTextComponent("wigo.settings.players.search")));
@@ -51,16 +58,16 @@ public final class PlayerSharingScreen extends WigoScreen {
         if(!name.matches("[A-Za-z0-9_]{1,16}")){error="wigo.settings.players.invalid";return;}
         var player=onlinePlayers().stream().filter(p->p.name().equalsIgnoreCase(name)).findFirst()
                 .orElse(new SharingRules.PlayerRef(name,null));
-        if(Settings.addPlayer(Settings.rules().mode(),player)){error="";refreshRows(true);}
+        if(addPlayer(selectedMode(),player)){error="";refreshRows(true);}
         else error="wigo.settings.players.duplicate";
     }
     private void refreshRows(boolean preserveScroll) {
         double scroll=preserveScroll?playerList.getScrollAmount():0;
-        SharingRules.Mode selectedMode=Settings.rules().mode();
+        SharingRules.Mode selectedMode=selectedMode();
         mode.setMessage(new net.minecraft.util.text.TranslationTextComponent("wigo.settings.audience",new net.minecraft.util.text.TranslationTextComponent(WigoSettingsScreen.modeKey(selectedMode))));
         boolean editing=selectedMode!=SharingRules.Mode.ALL;
-        search.setVisible(editing);add.visible=editing;playerList.visible=editing;
-        List<SharingRules.PlayerRef> saved=editing?Settings.players(selectedMode):dev.wigo.compat.Java8.list();
+        mode.visible=!hiding;search.setVisible(editing);add.visible=editing;playerList.visible=editing;
+        List<SharingRules.PlayerRef> saved=editing?listed(selectedMode):dev.wigo.compat.Java8.list();
         lastOnline=onlinePlayers();lastRevision=Settings.rulesRevision();
         List<PlayerRow> rows=new ArrayList<>();Set<SharingRules.PlayerRef> present=new HashSet<>();
         String needle=dev.wigo.compat.Java8.strip(query).toLowerCase(Locale.ROOT);
@@ -95,10 +102,10 @@ public final class PlayerSharingScreen extends WigoScreen {
     }
     @Override public void render(com.mojang.blaze3d.matrix.MatrixStack pose,int x,int y,float delta) {var g=GuiGraphics.wrap(pose);
         super.render(g.pose(),x,y,delta);heading(g,null);
-        SharingRules.Mode selectedMode=Settings.rules().mode();
-        int count=selectedMode==SharingRules.Mode.ALL?0:Settings.players(selectedMode).size();
+        SharingRules.Mode selectedMode=selectedMode();
+        int count=selectedMode==SharingRules.Mode.ALL?0:listed(selectedMode).size();
         if(bodyHeight()>=210||selectedMode==SharingRules.Mode.ALL) {
-            String help="wigo.settings.players."+(count==0&&selectedMode!=SharingRules.Mode.ALL?"empty.":"help.")
+            String help=(hiding?"wigo.settings.hidden.":"wigo.settings.players.")+(count==0&&selectedMode!=SharingRules.Mode.ALL?"empty.":"help.")
                     +selectedMode.name().toLowerCase(Locale.ROOT);
             paragraph(g,new net.minecraft.util.text.TranslationTextComponent(error.isEmpty()?help:error),62,error.isEmpty()?SECONDARY:0xFF9C2525);
         }
@@ -121,12 +128,12 @@ public final class PlayerSharingScreen extends WigoScreen {
         PlayerRow(SharingRules.PlayerRef player,SharingRules.PlayerRef saved,boolean online,SharingRules.Mode selectedMode) {
             this.player=player;this.online=online;
             toggle=LegacyButtons.builder(new net.minecraft.util.text.TranslationTextComponent(saved==null?"wigo.settings.players.add":"wigo.settings.players.remove.button"),b->{
-                if(saved!=null){Settings.removePlayer(selectedMode,saved);error="";}
-                else error=Settings.addPlayer(selectedMode,player)?"":"wigo.settings.players.duplicate";
+                if(saved!=null){removePlayer(selectedMode,saved);error="";}
+                else error=addPlayer(selectedMode,player)?"":"wigo.settings.players.duplicate";
                 refreshRows(true);
             }).bounds(0,0,72,20).tooltip(LegacyTooltips.create(new net.minecraft.util.text.TranslationTextComponent(saved==null
                     ?"wigo.settings.players.add.description":"wigo.settings.players.remove"))).build();
-            toggle.active=saved!=null||Settings.players(selectedMode).size()<SharingRules.MAX_PLAYERS;
+            toggle.active=saved!=null||listed(selectedMode).size()<SharingRules.MAX_PLAYERS;
         }
         private void layoutToggle() {LegacyWidgetLayout.resize(toggle,72,20,getContentRight()-72,getContentY()+1);}
         @Override public void setX(int x) {super.setX(x);layoutToggle();}

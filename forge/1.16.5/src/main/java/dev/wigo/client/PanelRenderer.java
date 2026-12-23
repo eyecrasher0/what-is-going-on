@@ -62,7 +62,8 @@ public final class PanelRenderer {
     @com.github.bsideup.jabel.Desugar
     private record ClassicPanel(MatrixStack.Entry pose,RenderType type,PanelShape.Vertex[] shape,int color,double distance) {}
 
-    private static boolean hidden(RemoteMenu menu) {
+    private static boolean hidden(RemoteMenu menu) {return !PanelChoice.allows(menu.owner)||unwanted(menu);}
+    static boolean unwanted(RemoteMenu menu) {
         if(!menu.requiredMod.isEmpty()&&(!Settings.showExperimentalMenus||!dev.wigo.platform.Platform.get().isModLoaded(menu.requiredMod)))return true;
         return !Settings.showUnsupportedMenus && (menu.state.kind.equals("unsupported") || menu.renderUnsupported);
     }
@@ -110,6 +111,8 @@ public final class PanelRenderer {
                 if (!menu.state.ready || hidden(menu)) continue;
                 PlayerEntity actor = mc.level.getPlayerByUUID(menu.owner);
                 if (actor == null) continue;
+                // Keep the last image of a panel that cannot be on screen in this frame.
+                if (surfaces.containsKey(menu.owner) && !PanelChoice.needsDrawing(mc,menu,actor)) continue;
                 Surface surface = surfaces.computeIfAbsent(menu.owner, id -> new Surface(id, menu.state.width() + PAD * 2, menu.state.height() + PAD * 2, menu.state.session,menu.isChatPreview()));
                 try (GuiScratch scratch=GuiScratch.open(surface.target,SCALE); GuiViewport viewport = GuiViewport.open(surface.width, surface.height)) {
                     GuiScratch.clear(surface.target);

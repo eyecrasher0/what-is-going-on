@@ -9,8 +9,12 @@ public final class PluginConnection {
     private static boolean active;
     private PluginConnection(){}
     public static boolean active(){return active;}
-    public static void activate(){active=true;}
-    public static void reset(){active=false;}
+    public static void activate(){active=true;incompatible=false;}
+    public static void reset(){active=false;incompatible=false;}
+    private static boolean incompatible;
+    /** The plugin answered, but it uses another protocol version. */
+    public static void refuse(){incompatible=true;}
+    public static boolean incompatible(){return incompatible;}
     public static boolean probe(Wire.Gui payload){return payload.json().contains("\"op\":\"plugin_probe\"");}
     public static void discover(){
         var connection=Minecraft.getInstance().getConnection();if(connection==null)return;

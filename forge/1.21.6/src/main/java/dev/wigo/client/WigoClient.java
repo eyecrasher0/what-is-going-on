@@ -61,6 +61,17 @@ public final class WigoClient {
         menus.clear();PanelRenderer.close();observerCount=0;
         if(!value){GuiCapture.reset();DragPreview.reset();}
     }
+    public static String statusKey() {
+        if(Minecraft.getInstance().level==null)return "wigo.settings.server.none";
+        if(PluginConnection.incompatible())return "wigo.settings.server.incompatible";
+        return connected?"wigo.settings.server.connected":"wigo.settings.server.missing";
+    }
+    /** Something the player should know before the connection state, or null. */
+    public static String hintKey() {
+        if(Settings.recovered&&!Settings.share)return "wigo.home.recovered";
+        if(PluginConnection.incompatible())return "wigo.home.incompatible";
+        return connected&&Settings.enabled&&!Settings.share?"wigo.home.notsharing":null;
+    }
     public static String networkFormatKey() {
         if(!connected)return "wigo.info.format.disconnected";
         var peer=networkPeer();
@@ -115,6 +126,7 @@ public final class WigoClient {
             JsonObject json = JsonParser.parseString(text).getAsJsonObject();
             String op = json.get("op").getAsString();
             if(op.equals("batch")){for(String part:NetworkBatch.expandStates(json))receive(part,false);return;}
+            if(op.equals("network_incompatible")) {PluginConnection.refuse();return;}
             if(op.equals("network_ready")) {
                 if(json.has("plugin")&&json.get("plugin").getAsBoolean()){PluginConnection.activate();connected=true;}
                 var peer=networkPeer();if(peer==null||peer.negotiated)return;
@@ -206,6 +218,7 @@ public final class WigoClient {
             }catch(RuntimeException ignored){}
         } catch (RuntimeException e) {
             // Packet validation is isolated from the vanilla connection.
+            if(!text.isEmpty())dev.wigo.protocol.DecodeWarnings.report(e); // Empty text was already reported by the decoder.
             Wigo.LOG.debug("Ignored invalid WIGO state: {}", e.toString());
         }
     }
@@ -222,6 +235,7 @@ public final class WigoClient {
 
     public static void tick(Minecraft mc) {
         try(var batch=NetworkBatch.client(packetTemplates())){tickMenus(mc);}
+        PanelChoice.tick(mc);
     }
     private static void tickMenus(Minecraft mc) {
         while (settingsKey.consumeClick()) {
@@ -236,6 +250,7 @@ public final class WigoClient {
         if (mc.player == null || mc.level == null || !Platform.get().canSendActivity()) return;
         if(waitingSince.values().stream().anyMatch(since->System.currentTimeMillis()-since>10000))resetIncoming();
         connected = true;
+        Notices.tick(mc);
         negotiate();
         if(sentRules!=Settings.rulesRevision()&&Platform.get().canSendGui()) {
             JsonObject rules=new JsonObject();rules.addProperty("op","share_rules");rules.addProperty("revision",Settings.rulesRevision());

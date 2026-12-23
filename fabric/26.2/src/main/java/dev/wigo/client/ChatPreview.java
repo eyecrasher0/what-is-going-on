@@ -36,6 +36,7 @@ public final class ChatPreview {
             if (menu.scene==null || !menu.scene.ready) continue;
             var actor=mc.level.getPlayerByUUID(menu.owner);
             if (actor==null||actor.distanceToSqr(mc.player)>menu.state.distance*menu.state.distance) continue;
+            if (Settings.hides(menu.owner,actor.getScoreboardName())) continue;
             if(PanelRenderer.cameraOpacity(menu,actor,mc.gameRenderer.gameRenderState().levelRenderState.cameraRenderState)<=0)continue;
             for (var command:menu.scene.commands()) if (command.get(0).getAsString().equals("q")) {
                 String draft=command.get(3).getAsString();

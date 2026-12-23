@@ -12,6 +12,9 @@ public final class MenuCatalog {
     public static final String SETTINGS = "wigo:settings";
     public static final String ENDER_CHEST = "minecraft:ender_chest";
     public static final String CHAT = "minecraft:chat";
+    /** Personal or administrative screens. Their owner has to choose to share them. */
+    public static final Set<String> PRIVATE = dev.wigo.compat.Java8.set("minecraft:command_block","minecraft:command_minecart","minecraft:social_interactions","minecraft:friends","minecraft:report_player",
+            "minecraft:report_chat","minecraft:report_name","minecraft:report_skin","minecraft:report_reason","minecraft:report_chat_selection");
     private static final List<Menu> menus = new ArrayList<>();
     private static final Map<String, Menu> byId = new LinkedHashMap<>();
     private static final Map<String, String> byTitle = new HashMap<>();

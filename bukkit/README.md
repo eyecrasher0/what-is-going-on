@@ -12,6 +12,15 @@ NeoForge for Minecraft 1.20.2 and 1.20.3 cannot join these servers with WIGO. It
 
 Use either the WIGO server mod or this plugin on a server. The plugin supports Java 8 or newer. Use the Java version required by your server software.
 
+## Commands
+
+Both commands need the `wigo.admin` permission, which operators have by default.
+
+- `/wigo status` shows connected players, incompatible WIGO versions and configuration errors.
+- `/wigo reload` applies `wigo-server.toml` immediately.
+
+Players hidden by a vanish plugin through the Bukkit API are not counted as observers. Their menus are not sent to players who cannot see them.
+
 ## Configuration
 
 Settings are stored in `plugins/WIGO/wigo-server.toml`. Descriptions are placed above each setting. Individual menu rules are at the bottom. Valid edits reload within five seconds.

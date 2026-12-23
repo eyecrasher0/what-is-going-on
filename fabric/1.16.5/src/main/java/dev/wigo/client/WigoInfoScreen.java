@@ -52,7 +52,7 @@ public final class WigoInfoScreen extends WigoScreen {
         super.render(g.pose(),x,y,delta);heading(g,null);
         int at=contentTop()+106-scroll;
         g.enableScissor(bodyX(),contentTop(),bodyX()+bodyWidth(),contentBottom());
-        line(g,new net.minecraft.network.chat.TranslatableComponent(WigoClient.connected?"wigo.settings.server.connected":"wigo.settings.server.missing"),at);
+        line(g,new net.minecraft.network.chat.TranslatableComponent(WigoClient.statusKey()),at);
         line(g,new net.minecraft.network.chat.TranslatableComponent("wigo.settings.received",GuiCapture.active()?"—":WigoClient.receivedBytes/1024),at+12);
         line(g,new net.minecraft.network.chat.TranslatableComponent("wigo.info.version",BuildInfo.version()),at+24);
         var update=UpdateChecker.result();

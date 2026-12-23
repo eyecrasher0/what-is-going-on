@@ -42,7 +42,8 @@ public final class SharingRules {
         this.ids = dev.wigo.compat.Java8.copySet(ids); this.names = dev.wigo.compat.Java8.copySet(names);
     }
     public static SharingRules defaults() {
-        return new SharingRules(Mode.ALL, Side.BOTH, dev.wigo.compat.Java8.set(MenuCatalog.SETTINGS), dev.wigo.compat.Java8.list());
+        Set<String> closed = new HashSet<>(MenuCatalog.PRIVATE); closed.add(MenuCatalog.SETTINGS);
+        return new SharingRules(Mode.ALL, Side.BOTH, closed, dev.wigo.compat.Java8.list());
     }
     public Mode mode() { return mode; }
     public Side side() { return side; }

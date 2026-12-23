@@ -7,6 +7,14 @@
 - Added `allow_clients_without_mod` to the server mod and plugin configuration. The default allows unmodded players to join.
 - Added optional experimental capture of mod screens when both players enable it and the observer has the menu mod. Uses local textures and fonts.
 - Fixed panels getting clipped on Minecraft 26.4.
+- Fixed menus not appearing on plugin servers for clients up to Minecraft 1.20.4.
+- A damaged settings file no longer turns menu sharing back on. WIGO restores a backup or pauses sharing.
+- Command blocks, social interactions, the friends list and report screens are now private by default. This also applies once to existing settings.
+- Added a list of players whose menus you hide and a limit for the number of panels shown.
+- Added a message for new players about menu sharing and a connection status in F8.
+- Unreadable network data is now reported in the log.
+- Panels behind the camera or out of range are no longer redrawn.
+- Plugin: added `/wigo status` and `/wigo reload`, support for vanished players and isolation of invalid menus.
 
 ## 1.0.2
 

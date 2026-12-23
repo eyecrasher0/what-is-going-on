@@ -10,6 +10,23 @@ import java.io.IOException;
 
 public final class Settings {
     public static boolean enabled = true;
+    /** True after this start could read neither the settings nor their backup. */
+    public static boolean recovered = false;
+    public static boolean introShown = false;
+    public static int maxPanels = PanelChoice.MAX_PANELS;
+    private static List<SharingRules.PlayerRef> hidden = new ArrayList<>();
+    public static List<SharingRules.PlayerRef> hiddenPlayers() {return java.util.Collections.unmodifiableList(new ArrayList<>(hidden));}
+    public static boolean hidesAnyone() {return !hidden.isEmpty();}
+    public static boolean hides(UUID id,String name) {
+        for(SharingRules.PlayerRef player:hidden)if(player.uuid()!=null?player.uuid().equals(id):player.name().equalsIgnoreCase(name))return true;
+        return false;
+    }
+    public static boolean hidePlayer(SharingRules.PlayerRef player) {
+        if(hidden.size()>=SharingRules.MAX_PLAYERS||hidden.stream().anyMatch(p->p.name().equalsIgnoreCase(player.name())
+                ||p.uuid()!=null&&p.uuid().equals(player.uuid())))return false;
+        hidden.add(player);save();return true;
+    }
+    public static void unhidePlayer(SharingRules.PlayerRef player) {hidden.remove(player);save();}
     public static boolean share = true, receive = true, showUnsupportedMenus = false;
     public static boolean shareCommands = false;
     public static boolean shareExperimentalMenus=false,showExperimentalMenus=false;
@@ -59,7 +76,7 @@ public final class Settings {
         resetKeys("share","shareCommands","shareExperimentalMenus","sharing","whitelist","blacklist","showObservers","sharingDistance","observerX","observerY","cursorStyle");
     }
     public static void resetOtherMenus() {
-        resetKeys("receive","showExperimentalMenus","showUnsupportedMenus","transparency","brightness","size","curvature","autoBrightness",
+        resetKeys("receive","maxPanels","hiddenPlayers","showExperimentalMenus","showUnsupportedMenus","transparency","brightness","size","curvature","autoBrightness",
                 "panelOffset","panelPitch","realisticMirroring","smoothMenus","reverseCurvature");
     }
     private static void resetKeys(String... keys) {
@@ -69,15 +86,36 @@ public final class Settings {
     }
     private static Path path() { return Platform.get().configDirectory().resolve("wigo.json"); }
     public static void load() {
-        if (!Files.isRegularFile(path())) return;
+        boolean present=Files.exists(path());
+        if (!present && !Files.exists(beside(".bak")) || present && readFile(path())) return;
+        // Defaults would share menus again, so a damaged or lost file must not simply be ignored.
+        if (readFile(beside(".bak"))) Wigo.LOG.warn("WIGO settings were damaged or missing and have been restored from the backup");
+        else {
+            share=false;recovered=true;
+            Wigo.LOG.warn("WIGO settings are damaged and there is no usable backup; sharing is paused");
+        }
         try {
-            read(new com.google.gson.JsonParser().parse(dev.wigo.compat.Java8.read(path())).getAsJsonObject());
-        } catch (IOException | RuntimeException e) { Wigo.LOG.warn("Cannot read WIGO settings; using defaults"); }
+            if(present)Files.copy(path(),beside(".broken"),StandardCopyOption.REPLACE_EXISTING);save();
+        } catch (IOException e) { Wigo.LOG.warn("Cannot keep the damaged WIGO settings: {}", e.toString()); }
+    }
+    private static Path beside(String suffix) {return path().resolveSibling("wigo.json"+suffix);}
+    private static boolean readFile(Path file) {
+        try { read(new com.google.gson.JsonParser().parse(dev.wigo.compat.Java8.read(file)).getAsJsonObject()); return true; }
+        catch (IOException | RuntimeException e) { return false; }
     }
     public static void save() {
-        JsonObject json = json();
-        try { Files.createDirectories(path().getParent()); dev.wigo.compat.Java8.write(path(), json.toString() + "\n"); }
-        catch (IOException e) { Wigo.LOG.warn("Cannot save WIGO settings: {}", e.toString()); }
+        String text = json().toString() + "\n";
+        try {
+            Files.createDirectories(path().getParent());
+            replace(path(),text);replace(beside(".bak"),text);
+        } catch (IOException e) { Wigo.LOG.warn("Cannot save WIGO settings: {}", e.toString()); }
+    }
+    /** The old file stays complete until the new one is fully written. */
+    private static void replace(Path target,String text) throws IOException {
+        Path next=target.resolveSibling(target.getFileName()+".tmp");
+        Files.write(next,text.getBytes(java.nio.charset.StandardCharsets.UTF_8),StandardOpenOption.CREATE,StandardOpenOption.WRITE,StandardOpenOption.TRUNCATE_EXISTING,StandardOpenOption.SYNC);
+        try {Files.move(next,target,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
+        catch (IOException unsupported) {Files.move(next,target,StandardCopyOption.REPLACE_EXISTING);}
     }
     public static JsonObject json() {
         JsonObject json = new JsonObject(); json.addProperty("enabled",enabled);json.addProperty("share", share); json.addProperty("receive", receive);
@@ -89,6 +127,8 @@ public final class Settings {
         json.addProperty("autoBrightness",autoBrightness);json.addProperty("panelOffset",panelOffset);json.addProperty("panelPitch",panelPitch);
         json.addProperty("realisticMirroring", realisticMirroring); json.add("sharing", rules.json());
         json.addProperty("smoothMenus",smoothMenus);
+        json.addProperty("introShown",introShown);json.addProperty("privateMenus",true);json.addProperty("maxPanels",maxPanels);
+        JsonArray hide=new JsonArray();hidden.forEach(p->hide.add(p.json()));json.add("hiddenPlayers",hide);
         json.addProperty("showObservers",showObservers);json.addProperty("sharingDistance",sharingDistance);
         json.addProperty("cursorStyle",cursorStyle.key);
         json.addProperty("observerX",observerX);json.addProperty("observerY",observerY);
@@ -98,7 +138,9 @@ public final class Settings {
     }
     /** Validate first, then apply: broken edits cannot partially weaken privacy settings. */
     public static void read(JsonObject json) {
-        SharingRules next = json.has("sharing") ? SharingRules.parse(json.getAsJsonObject("sharing")) : SharingRules.defaults();
+        SharingRules next = savedRules(json);
+        List<SharingRules.PlayerRef> hide = json.has("hiddenPlayers") ? SharingRules.parsePlayers(json.getAsJsonArray("hiddenPlayers")) : new ArrayList<>();
+        boolean intro=flag(json,"introShown",false);int panels=amount(json,"maxPanels",PanelChoice.MAX_PANELS,1,PanelChoice.MAX_PANELS);
         List<SharingRules.PlayerRef> white = json.has("whitelist") ? SharingRules.parsePlayers(json.getAsJsonArray("whitelist")) : dev.wigo.compat.Java8.list();
         List<SharingRules.PlayerRef> black = json.has("blacklist") ? SharingRules.parsePlayers(json.getAsJsonArray("blacklist")) : dev.wigo.compat.Java8.list();
         boolean nextEnabled=flag(json,"enabled",true);
@@ -117,12 +159,22 @@ public final class Settings {
         rules = new SharingRules(next.mode(), next.side(), next.disabled(), next.mode() == SharingRules.Mode.ALL ? dev.wigo.compat.Java8.list()
                 : next.mode() == SharingRules.Mode.WHITELIST ? white : black);
         whitelist = new ArrayList<>(white); blacklist = new ArrayList<>(black); rulesRevision++;
+        hidden = new ArrayList<>(hide);introShown=intro;maxPanels=panels;
         enabled=nextEnabled;shareCommands=commands;shareExperimentalMenus=experimentalShare;showExperimentalMenus=experimentalShow;share = nextShare; receive = nextReceive; showUnsupportedMenus = nextUnsupported;
         transparency = alpha; size = scale; curvature = bend; realisticMirroring = mirror; smoothMenus = smooth;
         brightness = light; reverseCurvature = reverse;
         autoBrightness=automatic;panelOffset=offset;panelPitch=pitch;
         showObservers=observers;sharingDistance=distance;observerX=badgeX;observerY=badgeY;
         cursorStyle=cursor;
+    }
+    /** Menus from a newer version are ignored. Files from before 1.1.0 gain the private screens once. */
+    private static SharingRules savedRules(JsonObject json) {
+        if(!json.has("sharing"))return SharingRules.defaults();
+        JsonObject saved=new JsonObject();for(var entry:json.getAsJsonObject("sharing").entrySet())saved.add(entry.getKey(),entry.getValue());
+        Set<String> disabled=new TreeSet<>();
+        for(JsonElement id:saved.getAsJsonArray("disabled"))if(MenuCatalog.known(id.getAsString()))disabled.add(id.getAsString());
+        if(!flag(json,"privateMenus",false))disabled.addAll(MenuCatalog.PRIVATE);
+        JsonArray next=new JsonArray();disabled.forEach(next::add);saved.add("disabled",next);return SharingRules.parse(saved);
     }
     private static boolean flag(JsonObject json,String key,boolean fallback) {return json.has(key)?json.get(key).getAsBoolean():fallback;}
     private static int amount(JsonObject json,String key,int fallback,int min,int max) {return json.has(key)?dev.wigo.protocol.LegacyClamp.clamp(json.get(key).getAsInt(),min,max):fallback;}

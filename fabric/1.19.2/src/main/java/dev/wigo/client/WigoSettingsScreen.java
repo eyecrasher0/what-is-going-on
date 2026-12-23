@@ -92,6 +92,8 @@ public final class WigoSettingsScreen extends WigoScreen {
             controls.add(button(toggle("wigo.settings.experimental.show",Settings.showExperimentalMenus),()->{
                 Settings.showExperimentalMenus=!Settings.showExperimentalMenus;Settings.save();rebuildWidgets();
             },"wigo.settings.experimental.show.description"));
+            controls.add(button(Component.translatable("wigo.settings.hidden",Settings.hiddenPlayers().size()),()->minecraft.setScreen(new PlayerSharingScreen(this,true)),"wigo.settings.hidden.description"));
+            slider("maxPanels",Settings.maxPanels,1,PanelChoice.MAX_PANELS,v -> Settings.maxPanels = v);
             slider("transparency",Settings.transparency,0,100,v -> Settings.transparency = v);
             controls.add(button(toggle("wigo.settings.autoBrightness",Settings.autoBrightness),()->{
                 Settings.autoBrightness=!Settings.autoBrightness;Settings.save();rebuildWidgets();
@@ -232,6 +234,7 @@ public final class WigoSettingsScreen extends WigoScreen {
         @Override protected void updateMessage() {
             if(key.equals("brightness")&&Settings.autoBrightness)setMessage(Component.translatable("wigo.settings.brightness.automatic"));
             else if(key.equals("panelOffset"))setMessage(Component.translatable("wigo.settings.panelOffset.value",String.format(Locale.ROOT,"%+.2f",amount()/100.0)));
+            else if(key.equals("maxPanels"))setMessage(Component.translatable("wigo.settings.maxPanels.value",amount()));
             else if(key.equals("panelPitch"))setMessage(Component.translatable("wigo.settings.panelPitch.value",(amount()>0?"+":"")+amount()));
             else if(key.equals("curvature"))setMessage(Component.translatable("wigo.settings.percent",Component.translatable("wigo.settings.curvature"),(amount()>0?"+":"")+amount()));
             else setMessage(Component.translatable("wigo.settings.percent",Component.translatable("wigo.settings."+key),amount()));

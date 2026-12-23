@@ -8,7 +8,7 @@ import java.util.*;
 public final class BridgeTest {
     private static int checks;
     private static void require(boolean pass,String name){checks++;if(!pass)throw new AssertionError(name);}
-    public static void main(String[] args){frames();earlyHello();menuTransition();relay();experimental();policy();MenuConfigTest.run();System.out.println("WIGO BUKKIT BRIDGE PASSED: "+checks+" checks");}
+    public static void main(String[] args){frames();earlyHello();menuTransition();relay();experimental();isolation();vanished();handshake();traffic();policy();MenuConfigTest.run();System.out.println("WIGO BUKKIT BRIDGE PASSED: "+checks+" checks");}
     private static void frames(){
         for(boolean compact:new boolean[]{false,true}){
             var a=new WireFrames.Session();a.compact=compact;a.shortText=true;var b=new WireFrames.Session();b.compact=compact;
@@ -122,6 +122,80 @@ public final class BridgeTest {
         caps.addProperty("enabled",false);input(engine,viewer,caps,wire.get(viewer));engine.tick(now+200);require(ops(log,viewer,"close").size()==1,"Opting out closes experimental menu immediately");
         require(!ExperimentalAccess.allows("example_menu",Set.of("unrelated_mod")),"Different menu mod does not qualify");
         for(String invalid:List.of("minecraft","wigo","../example","","bad id","UpperCase"))require(!ExperimentalAccess.validId(invalid),"Invalid/reserved mod identifier rejected");
+    }
+    private static final class Room {
+        final Map<UUID,List<JsonObject>> log=new HashMap<>();final Map<UUID,WireFrames.Session> wire=new HashMap<>();final List<String> warnings=new ArrayList<>();
+        java.util.function.BiPredicate<UUID,JsonObject> broken=(id,j)->false;final UUID world=UUID.randomUUID();
+        final RelayEngine engine=new RelayEngine(out->{JsonObject j=WireFrames.decode(out.bytes(),16384,wire.get(out.player()));if(broken.test(out.player(),j))throw new IllegalStateException("private text");log.computeIfAbsent(out.player(),id->new ArrayList<>()).add(j);},warnings::add);
+        UUID join(String name,double x,long now){
+            UUID id=UUID.randomUUID();var peer=new WireFrames.Session();wire.put(id,peer);engine.snapshot(position(id,name,world,x,now));
+            var hello=new JsonObject();hello.addProperty("op","plugin_probe");hello.addProperty("format",5);hello.addProperty("dictionary",WireDictionary.HASH);engine.receive(id,"wigo:gui_v4",WireFrames.encode(hello,peer,true));peer.compact=true;return id;
+        }
+        void open(UUID id,float x,int distance){
+            var j=new JsonObject();j.addProperty("version",4);j.addProperty("kind","unsupported");j.addProperty("menu","minecraft:inventory");j.addProperty("session",1);j.addProperty("x",x);j.addProperty("y",0);j.addProperty("share",true);j.addProperty("receive",false);j.addProperty("observers",true);j.addProperty("distance",distance);
+            engine.receive(id,"wigo:activity_v4",WireFrames.encode(j,wire.get(id),false));
+        }
+        void watch(UUID id){inputActivity(engine,id,false,true,wire.get(id),0);}
+        PlayerSnapshot seeing(UUID id,String name,double x,long now,Set<UUID> visible){return new PlayerSnapshot(id,name,world,x,64,0,0,false,false,false,now,visible);}
+    }
+    private static void isolation(){
+        long now=System.currentTimeMillis();
+        for(int order=0;order<8;order++){ // Map order is random, so the broken player comes both first and last.
+            var room=new Room();UUID bad=room.join("Bad",0,now),good=room.join("Good",1,now),viewer=room.join("Viewer",2,now);
+            room.open(bad,0,8);room.open(good,0,8);room.watch(viewer);
+            room.broken=(id,j)->id.equals(viewer)&&j.get("op").getAsString().equals("commit")&&j.get("actor").getAsString().equals(bad.toString());
+            for(int i=0;i<6;i++)room.engine.tick(now+i*50);
+            require(ops(room.log,viewer,"open").stream().filter(j->j.get("actor").getAsString().equals(good.toString())).count()==1,"A broken menu does not affect other players");
+            var badOpens=ops(room.log,viewer,"open").stream().filter(j->j.get("actor").getAsString().equals(bad.toString())).count();
+            require(badOpens==3&&ops(room.log,viewer,"close").size()==3,"The broken menu is closed and paused after three failures: "+badOpens);
+            require(room.warnings.size()==1&&room.warnings.get(0).contains("Bad")&&!room.warnings.get(0).contains("private"),"One warning without message contents");
+            require(room.engine.status().connected()==3&&room.engine.status().shared()==1,"Status counts");
+        }
+        // The real client numbers its changes and starts again only after "needed": false.
+        var scene=new Room();UUID owner=scene.join("Owner",0,now),watcher=scene.join("Watcher",1,now);
+        var menu=new JsonObject();menu.addProperty("version",4);menu.addProperty("kind","gui");menu.addProperty("menu","minecraft:inventory");menu.addProperty("session",1);menu.addProperty("x",0);menu.addProperty("y",0);menu.addProperty("share",true);menu.addProperty("receive",false);
+        scene.engine.receive(owner,"wigo:activity_v4",WireFrames.encode(menu,scene.wire.get(owner),false));scene.watch(watcher);
+        int[] failures={1};scene.broken=(who,j)->who.equals(watcher)&&j.get("op").getAsString().equals("open")&&failures[0]-->0;
+        JsonArray rect=new JsonArray(),fill=new JsonArray();for(int v:new int[]{0,0,176,166})rect.add(v);fill.add("r");fill.add(JsonNull.INSTANCE);fill.add(JsonNull.INSTANCE);for(int v:new int[]{0,0,176,166,-1,-1})fill.add(v);
+        long revision=0;boolean capturing=false;int read=0;
+        for(int i=0;i<8;i++){
+            scene.engine.tick(now+i*50);var demands=ops(scene.log,owner,"ui_demand");
+            for(;read<demands.size();read++){capturing=demands.get(read).get("needed").getAsBoolean();if(!capturing)revision=0;}
+            if(capturing&&revision==0)for(var packet:GuiScene.messages(1,++revision,new JsonPrimitive("Menu"),rect,new JsonArray[]{fill},new JsonArray[0],JsonNull.INSTANCE,true,true,true))input(scene.engine,owner,packet,scene.wire.get(owner));
+        }
+        require(failures[0]<=0&&ops(scene.log,watcher,"open").size()==1&&!ops(scene.log,watcher,"ui_update").isEmpty(),"An unchanged menu comes back after one failure");
+        var room=new Room();UUID id=room.join("Deep",0,now);String deep="1";for(int i=0;i<200;i++)deep="["+deep+"]";
+        var j=new JsonObject();j.addProperty("op","ui_update");j.add("x",JsonParser.parseString(deep));
+        room.engine.receive(id,"wigo:gui_v4",WireFrames.encode(j,room.wire.get(id),true));
+        require(ops(room.log,id,"network_reset").size()==1,"Deeply nested message is rejected");
+    }
+    private static void vanished(){
+        long now=System.currentTimeMillis();var room=new Room();UUID owner=room.join("Owner",0,now),staff=room.join("Staff",1,now);
+        room.open(owner,0,8);room.watch(staff);
+        room.engine.snapshot(room.seeing(owner,"Owner",0,now,Set.of(owner)));room.engine.snapshot(room.seeing(staff,"Staff",1,now,Set.of(owner,staff)));room.engine.tick(now);
+        require(ops(room.log,staff,"open").size()==1,"Vanished staff can still watch");
+        require(ops(room.log,owner,"observers").stream().allMatch(j->j.get("count").getAsInt()==0),"Vanished staff are not counted");
+        room.engine.snapshot(room.seeing(owner,"Owner",0,now,Set.of(owner,staff)));room.engine.tick(now+50);
+        require(ops(room.log,owner,"observers").stream().anyMatch(j->j.get("count").getAsInt()==1),"Visible staff are counted");
+        room.engine.snapshot(room.seeing(staff,"Staff",1,now,Set.of(staff)));room.engine.tick(now+100);
+        require(ops(room.log,staff,"close").size()==1,"A menu closes when its owner vanishes");
+    }
+    private static void handshake(){
+        var room=new Room();UUID id=UUID.randomUUID();var peer=new WireFrames.Session();room.wire.put(id,peer);room.engine.snapshot(position(id,"Old",room.world,0,System.currentTimeMillis()));
+        var hello=new JsonObject();hello.addProperty("op","plugin_probe");hello.addProperty("format",4);hello.addProperty("dictionary","other");
+        for(int i=0;i<3;i++)room.engine.receive(id,"wigo:gui_v4",WireFrames.encode(hello,peer,true));room.engine.tick(System.currentTimeMillis());
+        require(room.log.get(id).size()==1&&ops(room.log,id,"network_incompatible").size()==1,"An incompatible client is told once and gets nothing else");
+        require(room.engine.incompatible(id)&&!room.engine.connected(id)&&room.engine.status().incompatible().equals(List.of("Old")),"Status names the incompatible client");
+        hello.addProperty("format",5);hello.addProperty("dictionary",WireDictionary.HASH);room.engine.receive(id,"wigo:gui_v4",WireFrames.encode(hello,peer,true));
+        require(room.engine.connected(id)&&!room.engine.incompatible(id),"A later compatible handshake works");
+    }
+    private static void traffic(){
+        long now=System.currentTimeMillis();var room=new Room();UUID owner=room.join("Owner",0,now),viewer=room.join("Viewer",1,now);
+        room.open(owner,0,8);room.watch(viewer);room.engine.tick(now);
+        for(int i=1;i<=20;i++){int before=room.log.get(viewer).size();room.open(owner,i,8);room.engine.tick(now+i*50);var sent=room.log.get(viewer).subList(before,room.log.get(viewer).size());
+            require(sent.size()==1&&sent.get(0).get("op").getAsString().equals("cursor")&&sent.get(0).get("x").getAsFloat()==i,"Every cursor step is sent, and nothing else");}
+        int before=room.log.get(viewer).size();room.open(owner,20,5);room.engine.tick(now+1500);
+        require(room.log.get(viewer).size()==before+2&&ops(room.log,viewer,"distance").get(0).get("distance").getAsInt()==5&&ops(room.log,viewer,"side").size()==1,"A changed distance is sent once");
     }
     private static List<JsonObject> ops(Map<UUID,List<JsonObject>> log,UUID id,String op){return log.getOrDefault(id,List.of()).stream().filter(j->j.has("op")&&j.get("op").getAsString().equals(op)).toList();}
     private static void input(RelayEngine engine,UUID id,JsonObject j,WireFrames.Session wire){engine.receive(id,"wigo:gui_v4",WireFrames.encode(j,wire,false));}

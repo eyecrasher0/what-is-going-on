@@ -41,7 +41,8 @@ public final class SharingRules {
         this.ids = Set.copyOf(ids); this.names = Set.copyOf(names);
     }
     public static SharingRules defaults() {
-        return new SharingRules(Mode.ALL, Side.BOTH, Set.of(MenuCatalog.SETTINGS), List.of());
+        Set<String> closed = new HashSet<>(MenuCatalog.PRIVATE); closed.add(MenuCatalog.SETTINGS);
+        return new SharingRules(Mode.ALL, Side.BOTH, closed, List.of());
     }
     public Mode mode() { return mode; }
     public Side side() { return side; }
