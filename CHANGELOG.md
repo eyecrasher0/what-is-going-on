@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 — Unreleased
+## 1.1.0
 
 - Added Minecraft 26.4 builds for Fabric, Forge and NeoForge.
 - Added a server plugin for Paper, Spigot, Purpur and Folia.
