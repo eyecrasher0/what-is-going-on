@@ -100,8 +100,10 @@ public final class WigoClient {
     public static void joined() {
         reset(); connected=Platform.get().canSendActivity();
         var peer=networkPeer();if(peer!=null)peer.clientSide=true;
+        // A plugin can reply before the loader advertises a native channel.
+        helloTime=System.currentTimeMillis();
         negotiate();
-        if(!connected) Wigo.LOG.info("Server has no compatible WIGO channel; install WIGO on the server or LAN host");
+        PluginConnection.discover();
     }
     public static void disconnected() { reset(); }
 
@@ -116,6 +118,7 @@ public final class WigoClient {
             String op = json.get("op").getAsString();
             if(op.equals("batch")){for(String part:NetworkBatch.expandStates(json))receive(part,false);return;}
             if(op.equals("network_ready")) {
+                if(json.has("plugin")&&json.get("plugin").getAsBoolean()){PluginConnection.activate();connected=true;}
                 var peer=networkPeer();if(peer==null||peer.negotiated)return;
                 boolean compact=NetworkControl.compatible(json);
                 peer.smoothViewing=json.has("smooth")&&json.get("smooth").getAsBoolean();
@@ -124,7 +127,11 @@ public final class WigoClient {
                 peer.richText=compact&&json.has("sceneFormat")&&json.get("sceneFormat").getAsInt()==2;
                 peer.packetTemplates=compact&&NetworkControl.supportsPacketTemplates(json);
                 peer.negotiate(new NetworkSessions.Options(compact,compact&&json.get("translations").getAsBoolean()));
-                if(json.has("serverTime"))serverOffset=json.get("serverTime").getAsLong()+(System.currentTimeMillis()-helloTime)/2-System.currentTimeMillis();
+                if(json.has("serverTime")){
+                    long now=System.currentTimeMillis();
+                    long roundTrip=helloTime>0?Math.max(0L,now-helloTime):0L;
+                    serverOffset=json.get("serverTime").getAsLong()-now+roundTrip/2;
+                }
                 return;
             }
             if(mc.level==null)return;
@@ -236,6 +243,7 @@ public final class WigoClient {
             JsonObject rules=new JsonObject();rules.addProperty("op","share_rules");rules.addProperty("revision",Settings.rulesRevision());
             rules.add("rules",Settings.rules().json());Platform.get().send(new Wire.Gui(rules.toString()));sentRules=Settings.rulesRevision();
         }
+        ExperimentalMenus.tick();
         Screen screen = mc.screen;
         String kind = Settings.sharing() ? GuiCapture.classify(screen) : "none";
         String menu=MenuIds.of(screen,kind);
@@ -282,6 +290,7 @@ public final class WigoClient {
         JsonObject json = new JsonObject();
         json.addProperty("version", Wire.VERSION); json.addProperty("kind", kind);
         if(!kind.equals("none"))json.addProperty("menu",menu);
+        if(menu.equals(MenuCatalog.EXPERIMENTAL))json.addProperty("module",ExperimentalMenus.owner(screen));
         if(kind.equals("unsupported"))json.addProperty("panel",GuiCapture.panelName(screen));
         json.addProperty("session", session); json.addProperty("window", window);
         json.addProperty("x", Math.round(x * 4) / 4f); json.addProperty("y", Math.round(y * 4) / 4f);
@@ -315,7 +324,7 @@ public final class WigoClient {
     public static long currentSession() { return session; }
     private static String visualCaption(String key){StringBuilder text=new StringBuilder();new net.minecraft.util.text.TranslationTextComponent(key).getVisualOrderText().accept((i,style,p)->{text.appendCodePoint(p);return true;});return text.toString();}
     private static void negotiate() {
-        var peer=networkPeer();if(peer==null||peer.helloSent||!Platform.get().canSendGui())return;
+        var peer=networkPeer();if(peer==null||peer.negotiated||peer.helloSent||!Platform.get().canSendGui())return;
         peer.helloSent=true;helloTime=System.currentTimeMillis();Platform.get().send(Wire.Gui.legacy(NetworkControl.hello().toString()));
     }
 
@@ -330,6 +339,7 @@ public final class WigoClient {
     }
 
     public static void reset() {
+        PluginConnection.reset();ExperimentalMenus.reset();
         DragPreview.reset();
         menus.clear(); PanelRenderer.close(); GuiCapture.reset();
         lastScreen = null; lastActivity = null; lastKind = "none"; session = 0; ticks = 0; receivedBytes = 0; connected = false;

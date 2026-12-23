@@ -58,6 +58,7 @@ public final class PanelRenderer {
     private record ClassicDraw(StagedVertexBuffer.Draw draw,PreparedRenderType type) {}
 
     private static boolean hidden(RemoteMenu menu) {
+        if(!menu.requiredMod.isEmpty()&&(!Settings.showExperimentalMenus||!dev.wigo.platform.Platform.get().isModLoaded(menu.requiredMod)))return true;
         return !Settings.showUnsupportedMenus && (menu.state.kind.equals("unsupported") || menu.renderUnsupported);
     }
 

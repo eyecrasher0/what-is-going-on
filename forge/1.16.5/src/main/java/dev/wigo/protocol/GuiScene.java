@@ -15,7 +15,9 @@ public final class GuiScene {
     private JsonObject pendingHeader;
     private JsonElement carried = JsonNull.INSTANCE;
 
-    public GuiScene(long session, long revision) { this.session = session; this.revision = revision; }
+    private final boolean modResources;
+    public GuiScene(long session,long revision){this(session,revision,false);}
+    public GuiScene(long session,long revision,boolean modResources){this.session=session;this.revision=revision;this.modResources=modResources;}
     public boolean accept(JsonObject packet) {
         if (packet.get("session").getAsLong() != session) return false;
         long rev = packet.get("revision").getAsLong();
@@ -43,7 +45,7 @@ public final class GuiScene {
             for (var entry : changes.entrySet()) {
                 int index = Integer.parseInt(entry.getKey());
                 if (index < 0 || index >= pending.length) throw new IllegalArgumentException("Scene index");
-                validateCommand(entry.getValue().getAsJsonArray());
+                validateCommand(entry.getValue().getAsJsonArray(),modResources);
             }
             JsonArray copies=packet.has("copies")?packet.getAsJsonArray("copies"):new JsonArray();
             if(copies.size()>MAX_COMMANDS||copies.size()!=0&&pendingHeader.get("full").getAsBoolean())throw new IllegalArgumentException("Scene copy limit");
@@ -84,7 +86,7 @@ public final class GuiScene {
         return true;
     }
     private boolean atomic(JsonObject update) {
-        GuiScene next=new GuiScene(session,revision);next.commands=commands;next.carried=carried;
+        GuiScene next=new GuiScene(session,revision,modResources);next.commands=commands;next.carried=carried;
         JsonObject begin=dev.wigo.protocol.LegacyJson.copy(update);begin.addProperty("op","ui_begin");next.accept(begin);
         JsonObject patch=packet("ui_patch",session,revision+1);patch.add("changes",update.get("changes"));if(update.has("copies"))patch.add("copies",update.get("copies"));next.accept(patch);
         JsonObject commit=packet("ui_commit",session,revision+1);if(update.has("carried"))commit.add("carried",update.get("carried"));
@@ -101,7 +103,8 @@ public final class GuiScene {
             default -> false;
         };
     }
-    public static void validateCommand(JsonArray c) {
+    public static void validateCommand(JsonArray c){validateCommand(c,false);}
+    public static void validateCommand(JsonArray c,boolean modResources) {
         if (c.size() < 4 || c.toString().length() > MAX_COMMAND_CHARS) throw new IllegalArgumentException("Scene command");
         String type = c.get(0).getAsString();
         int length=switch(type) {case "r","t","e","c"->9;case "b","s"->13;case "a"->14;case "i","o"->7;case "k","v","h"->8;case "n"->6;case "m","l"->5;case "z","q"->4;default->throw new IllegalArgumentException("Unknown drawing instruction");};
@@ -118,24 +121,24 @@ public final class GuiScene {
         }
         // Local vanilla resources and packaged F8 icons. URLs/source pixels are not instructions.
         if (dev.wigo.compat.Java8.set("b", "s", "a", "k", "l").contains(type)
-                && !(type.equals("b")&&isWigoIcon(c.get(3).getAsString()))) resource(c.get(3).getAsString());
+                && !(type.equals("b")&&isWigoIcon(c.get(3).getAsString()))) resource(c.get(3).getAsString(),modResources);
         if(type.equals("l")) {
             if(!c.get(3).getAsString().matches("minecraft:textures/entity/signs/[a-z_]+\\.png"))throw new IllegalArgumentException("Sign texture");
             c.get(4).getAsBoolean();
         }
         if(type.equals("o")) {
-            resource(c.get(3).getAsString());
+            resource(c.get(3).getAsString(),modResources);
             if(!c.get(3).getAsString().matches("minecraft:[a-z_]+"))throw new IllegalArgumentException("Sign wood type");
             rect(c.get(4));c.get(6).getAsBoolean();
         }
-        if (type.equals("a")) resource(c.get(4).getAsString());
+        if (type.equals("a")) resource(c.get(4).getAsString(),modResources);
         if(type.equals("t"))ProtocolText.validate(c.get(3),2048);
         if(type.equals("t")&&c.size()>=10&&!c.get(9).isJsonNull()) {
             JsonArray runs=c.get(9).getAsJsonArray();if(runs.size()>128)throw new IllegalArgumentException("Text style limit");
             StringBuilder plain=new StringBuilder();boolean literal=c.get(3).isJsonPrimitive();
             for(var value:runs) {
                 JsonArray run=value.getAsJsonArray();if(run.size()!=4)throw new IllegalArgumentException("Text style");
-                ProtocolText.validate(run.get(0),2048);if(run.get(0).isJsonPrimitive())plain.append(run.get(0).getAsString());else literal=false;resource(run.get(1).getAsString());
+                ProtocolText.validate(run.get(0),2048);if(run.get(0).isJsonPrimitive())plain.append(run.get(0).getAsString());else literal=false;resource(run.get(1).getAsString(),modResources);
                 if(run.get(3).getAsInt()<0||run.get(3).getAsInt()>31)throw new IllegalArgumentException("Text style flags");
                 if(!run.get(2).isJsonNull())run.get(2).getAsInt();
             }
@@ -155,7 +158,7 @@ public final class GuiScene {
         if (type.equals("e")) {
             if (!c.get(4).isJsonObject()||c.get(4).toString().length()>8192) throw new IllegalArgumentException("Entity preview");
             JsonObject preview=c.get(4).getAsJsonObject();
-            if (preview.has("type")) {resource(preview.get("type").getAsString());if (preview.getAsJsonObject("equipment").size()>8) throw new IllegalArgumentException("Entity equipment");}
+            if (preview.has("type")) {resource(preview.get("type").getAsString(),modResources);if (preview.getAsJsonObject("equipment").size()>8) throw new IllegalArgumentException("Entity equipment");}
             if(preview.has("angles"))vector(preview.get("angles"),4);
             if(preview.has("stand")) {
                 var flags=preview.getAsJsonArray("stand");if(flags.size()!=2)throw new IllegalArgumentException("Armor stand flags");
@@ -196,6 +199,10 @@ public final class GuiScene {
     public static void resource(String id) {
         if (!id.startsWith("minecraft:") || id.length() > 256 || !id.substring(10).matches("[a-z0-9/._-]+"))
             throw new IllegalArgumentException("Non-vanilla resource");
+    }
+    private static void resource(String id,boolean modResources){
+        if(!modResources||id.startsWith("minecraft:")){resource(id);return;}
+        if(id.length()>256||!id.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")||id.contains(".."))throw new IllegalArgumentException("Invalid local mod resource");
     }
     public JsonArray[] commands() { return commands; }
     public JsonElement carried() { return carried; }

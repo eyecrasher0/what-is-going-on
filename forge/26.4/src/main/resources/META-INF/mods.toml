@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[67,)"
+license="GPL-3.0-only"
+
+[[mods]]
+modId="wigo"
+version="${version}"
+displayName="What is going on (WIGO)"
+logoFile="assets/wigo/icon.png"
+description='''See nearby players' live menus and chat drafts using your local Minecraft resources.'''
+
+[[dependencies.wigo]]
+modId="forge"
+mandatory=true
+versionRange="[67.0.4,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.wigo]]
+modId="minecraft"
+mandatory=true
+versionRange="[26.4,26.5)"
+ordering="NONE"
+side="BOTH"

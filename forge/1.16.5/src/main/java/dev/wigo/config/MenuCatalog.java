@@ -6,6 +6,7 @@ import java.util.*;
 public final class MenuCatalog {
     @com.github.bsideup.jabel.Desugar
     public record Menu(String id, String english, String russian, List<String> titles) {}
+    public static final String EXPERIMENTAL = "wigo:experimental";
     public static final String OTHER = "wigo:other_vanilla";
     public static final String UNSUPPORTED = "wigo:unsupported";
     public static final String SETTINGS = "wigo:settings";
@@ -83,6 +84,7 @@ public final class MenuCatalog {
         add("report_reason","Report reason selection","Выбор причины жалобы", "gui.abuseReport.reason.title");
         add("report_chat_selection","Report message selection","Выбор сообщений для жалобы", "gui.chatSelection.title");
         entry(OTHER,"Other vanilla screens and confirmation dialogs","Прочие ванильные экраны и окна подтверждения");
+        entry(EXPERIMENTAL,"Experimental mod screens (requires both clients to opt in)","Экспериментальные модовые меню (оба клиента должны включить функцию)");
         entry(UNSUPPORTED,"Name of an unsupported menu (no contents)","Название неподдерживаемого меню (без содержимого)");
         entry(SETTINGS,"WIGO settings (F8)","Настройки WIGO (F8)");
     }

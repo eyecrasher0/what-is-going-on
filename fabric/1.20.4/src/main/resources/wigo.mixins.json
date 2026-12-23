@@ -3,6 +3,6 @@
   "minVersion": "0.8.7",
   "package": "dev.wigo.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["PacketEncoderMixin", "PacketDecoderMixin", "ConnectionAccessor", "ServerConnectionAccessor"],
+  "mixins": ["PacketEncoderMixin", "PacketDecoderMixin", "ConnectionReceiveMixin", "ConnectionAccessor", "ServerConnectionAccessor"],
   "injectors": {"defaultRequire": 1}
 }

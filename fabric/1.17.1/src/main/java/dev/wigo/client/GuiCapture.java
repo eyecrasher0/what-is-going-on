@@ -52,11 +52,13 @@ public final class GuiCapture {
         if (screen instanceof ChatScreen chat && !chatAllowed(chat)) return "none";
         if (WigoLinks.owns(screen)) return Settings.menuEnabled(dev.wigo.config.MenuCatalog.SETTINGS)
                 && WigoClient.serverAllows(dev.wigo.config.MenuCatalog.SETTINGS) ? "gui" : "none";
+        if (screen != failedScreen && ExperimentalMenus.capture(screen)) return "gui";
         if (screen == failedScreen || (!VanillaGui.knownScreen(screen)
                 && !optifineScreen(screen))) return "unsupported";
         if (screen instanceof AbstractContainerScreen<?> container
                 && (!container.getMenu().getClass().getName().startsWith("net.minecraft.")
                 ||dev.wigo.config.MenuTypes.id(container.getMenu()).equals(dev.wigo.config.MenuCatalog.OTHER))) return "unsupported";
+        if(PluginConnection.active()&&screen instanceof AbstractContainerScreen<?>)return "gui";
         if (screen instanceof ContainerScreen && ((AbstractContainerScreen<?>)screen).getMenu() instanceof net.minecraft.world.inventory.ChestMenu chest)
             return chest.getRowCount()>=1&&chest.getRowCount()<=6&&chest.slots.size()==chest.getRowCount()*9+36?"chest":"unsupported";
         if(screen instanceof InventoryScreen&&((InventoryScreen)screen).getMenu().slots.size()!=46)return "unsupported";
@@ -65,6 +67,9 @@ public final class GuiCapture {
                 && Minecraft.getInstance().player.getActiveEffects().isEmpty()) return "inventory";
         return "gui";
     }
+    public static boolean modContainer(Screen screen){return screen instanceof AbstractContainerScreen<?> container && (!container.getMenu().getClass().getName().startsWith("net.minecraft.")
+                ||dev.wigo.config.MenuTypes.id(container.getMenu()).equals(dev.wigo.config.MenuCatalog.OTHER));}
+    public static Class<?> menuOwnerType(Screen screen){return modContainer(screen)?((AbstractContainerScreen<?>)screen).getMenu().getClass():screen.getClass();}
     public static boolean chatAllowed(ChatScreen screen) {
         var input=((ChatAccessor)screen).wigoInput();
         return Settings.menuEnabled(dev.wigo.config.MenuCatalog.CHAT)
@@ -72,6 +77,7 @@ public final class GuiCapture {
                 &&(Settings.shareCommands||input==null||!input.getValue().startsWith("/"));
     }
     public static boolean decoration(Screen screen,Object widget) {
+        if(ExperimentalMenus.capture(screen))return false;
         if(widget instanceof SettingsPreviewWidget)return true;
         if(WigoLinks.owns(screen))return false;
         return loaderDecoration(widget)||pauseDecoration(screen,widget)
@@ -146,6 +152,7 @@ public final class GuiCapture {
     }
     public static boolean active() { return recorder != null && muted == 0; }
     public static boolean capturing() {return recorder!=null;}
+    public static boolean experimental() {return recorder!=null&&ExperimentalMenus.capture(recorder.screen);}
     public static void layout(GuiLayout view) { if (recorder != null) recorder.view = view; }
     public static ScreenRectangle tooltipCanvas() {
         return active() && recorder.view != null && !(recorder.screen instanceof ChatScreen) ? recorder.canvas() : null;
@@ -308,7 +315,7 @@ public final class GuiCapture {
     }
     public static void texture(GuiGraphics g, ResourceLocation texture, int x0, int y0, int x1, int y1, float u0, float u1, float v0, float v1, int color) {
         if (!active() || imageDepth != 0) return;
-        if (!texture.getNamespace().equals("minecraft") && !GuiScene.isWigoIcon(texture.toString())) { fail(); return; }
+        if (!texture.getNamespace().equals("minecraft") && !GuiScene.isWigoIcon(texture.toString()) && !experimental()) { fail(); return; }
         if (Set.of("textures/gui/options_background.png", "textures/gui/menu_background.png", "textures/gui/inworld_menu_background.png",
                 "textures/gui/menu_list_background.png", "textures/gui/inworld_menu_list_background.png",
                 "textures/gui/header_separator.png", "textures/gui/inworld_header_separator.png",
@@ -324,13 +331,13 @@ public final class GuiCapture {
     }
     public static void sprite(GuiGraphics g, ResourceLocation id, int sourceWidth, int sourceHeight, int u, int v, int x, int y, int width, int height, int color) {
         if (!active() || imageDepth != 0) return;
-        if (!id.getNamespace().equals("minecraft")) { fail(); return; }
+        if (!id.getNamespace().equals("minecraft") && !experimental()) { fail(); return; }
         add(command("s", pose(g), recorder.clip(), id.toString(), sourceWidth, sourceHeight, u, v, x, y, width, height, color), bounds(pose(g), x, y, x+width, y+height));
     }
     public static void resolvedSprite(TextureAtlasSprite sprite) { if (active() && recorder.sprites.size() < 128) recorder.sprites.add(sprite); }
     public static void atlas(GuiGraphics g,TextureAtlasSprite sprite,int sw,int sh,int u,int v,int x,int y,int w,int h,int color) {
         if (!active()||imageDepth!=0) return;
-        if (!sprite.atlas().location().getNamespace().equals("minecraft")||!sprite.getName().getNamespace().equals("minecraft")) {fail();return;}
+        if ((!sprite.atlas().location().getNamespace().equals("minecraft")||!sprite.getName().getNamespace().equals("minecraft")) && !experimental()) {fail();return;}
         add(command("a",pose(g),recorder.clip(),sprite.atlas().location().toString(),sprite.getName().toString(),x,y,x+w,y+h,
                 sw==0?0:u/(float)sw,sw==0?1:(u+w)/(float)sw,sh==0?0:v/(float)sh,sh==0?1:(v+h)/(float)sh,color),bounds(pose(g),x,y,x+w,y+h));
     }
@@ -402,6 +409,7 @@ public final class GuiCapture {
         Recorder(Screen screen, GuiGraphics graphics) { this.screen = screen; this.graphics = graphics; }
         ScreenRectangle clip() { return clips.peek(); }
         ScreenRectangle canvas() {
+            if(view==null)return new ScreenRectangle(0,0,Math.max(1,screen.width),Math.max(1,screen.height));
             if (left == Integer.MAX_VALUE) return new ScreenRectangle(view.left(),view.top(),GuiLayout.WIDTH,GuiLayout.HEIGHT);
             // Include persistent sidebars, such as recipes/effects, before fitting overlays.
             int x=Math.min(view.left(),left),y=Math.min(view.top(),top);
@@ -409,12 +417,12 @@ public final class GuiCapture {
         }
         Frame finish() {
             if (failed || left == Integer.MAX_VALUE) throw new IllegalArgumentException("Unsupported drawing element");
-            for (JsonArray command : commands) GuiScene.validateCommand(command);
+            for (JsonArray command : commands) GuiScene.validateCommand(command,ExperimentalMenus.capture(screen));
             JsonElement carried = screen instanceof AbstractContainerScreen<?> c ? StackJson.encode(c.getMenu().getCarried(), Minecraft.getInstance().level.registryAccess()) : JsonNull.INSTANCE;
             ScreenRectangle canvas=canvas();
             JsonArray rect = screen instanceof ChatScreen ? array(left,top,Math.max(1,right-left),Math.max(1,bottom-top))
                     : array(canvas.left(),canvas.top(),canvas.width(),canvas.height());
-            return new Frame(screen.getTitle().getString(), rect, commands.toArray(JsonArray[]::new), carried, view.pointer(),Set.copyOf(literals),!(screen.getTitle() instanceof net.minecraft.network.chat.TranslatableComponent));
+            return new Frame(screen.getTitle().getString(), rect, commands.toArray(JsonArray[]::new), carried, view==null?new GuiLayout.PointerMap(0,0,java.util.Collections.emptyList()):view.pointer(),Set.copyOf(literals),!(screen.getTitle() instanceof net.minecraft.network.chat.TranslatableComponent));
         }
     }
     private record Frame(String title, JsonArray rect, JsonArray[] commands, JsonElement carried, GuiLayout.PointerMap pointer,Set<Integer> literals,boolean literalTitle) {

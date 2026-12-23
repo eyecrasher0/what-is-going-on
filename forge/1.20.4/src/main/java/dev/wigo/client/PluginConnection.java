@@ -1,0 +1,23 @@
+package dev.wigo.client;
+import com.google.gson.*;
+import dev.wigo.platform.Platform;
+import dev.wigo.platform.forge.ForgePlatform;
+import dev.wigo.protocol.*;
+import net.minecraft.client.Minecraft;
+/** Optional Bukkit-family transport, discovered once without requiring a modded server. */
+public final class PluginConnection {
+    private static boolean active;
+    private PluginConnection(){}
+    public static boolean active(){return active;}
+    public static void activate(){active=true;}
+    public static void reset(){active=false;}
+    public static boolean probe(Wire.Gui payload){return payload.json().contains("\"op\":\"plugin_probe\"");}
+    public static void discover(){
+        var connection=Minecraft.getInstance().getConnection();if(connection==null)return;
+        JsonObject hello=NetworkControl.hello();hello.addProperty("op","plugin_probe");
+        Platform.get().send(Wire.Gui.legacy(hello.toString()));
+    }
+    public static void send(net.minecraft.network.protocol.common.custom.CustomPacketPayload payload) {
+        ForgePlatform.sendPlugin(payload);
+    }
+}

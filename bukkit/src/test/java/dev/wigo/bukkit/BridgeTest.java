@@ -1,0 +1,131 @@
+package dev.wigo.bukkit;
+import com.google.gson.*;
+import dev.wigo.config.*;
+import dev.wigo.protocol.*;
+import java.util.*;
+
+/** Executable compatibility and privacy checks, independent of a running Bukkit server. */
+public final class BridgeTest {
+    private static int checks;
+    private static void require(boolean pass,String name){checks++;if(!pass)throw new AssertionError(name);}
+    public static void main(String[] args){frames();earlyHello();menuTransition();relay();experimental();policy();MenuConfigTest.run();System.out.println("WIGO BUKKIT BRIDGE PASSED: "+checks+" checks");}
+    private static void frames(){
+        for(boolean compact:new boolean[]{false,true}){
+            var a=new WireFrames.Session();a.compact=compact;a.shortText=true;var b=new WireFrames.Session();b.compact=compact;
+            for(int i=0;i<100;i++){
+                var j=new JsonObject();j.addProperty("op","cursor");j.addProperty("actor","12345678-1234-5678-1234-567812345678");j.addProperty("session",7);j.addProperty("x",i/4f);j.addProperty("y",3);j.addProperty("hover",-1);j.addProperty("label","Инвентарь 🌎 "+i);
+                byte[] frame=WireFrames.encode(j,a,!compact);require(WireFrames.decode(frame,16384,b).equals(j),"v4/v5 round trip");
+            }
+            var j=new JsonObject();j.addProperty("op","stress");j.addProperty("text","備えあれば憂いなし🌎".repeat(800));byte[] packed=WireFrames.encode(j,a,!compact);require(packed.length<j.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length,"Unicode compression");require(WireFrames.decode(packed,16384,b).equals(j),"Unicode snapshot lossless");
+            try{WireFrames.decode(Arrays.copyOf(packed,packed.length-1),16384,b);throw new AssertionError("Truncated frame accepted");}catch(RuntimeException expected){checks++;}
+            byte[] trailing=Arrays.copyOf(packed,packed.length+1);try{WireFrames.decode(trailing,16384,b);throw new AssertionError("Trailing frame accepted");}catch(RuntimeException expected){checks++;}
+        }
+    }
+    private static void earlyHello(){
+        UUID id=UUID.randomUUID();var client=new WireFrames.Session();List<JsonObject> replies=new ArrayList<>();RelayEngine engine=new RelayEngine(out->replies.add(WireFrames.decode(out.bytes(),16384,client)));
+        var hello=new JsonObject();hello.addProperty("op","plugin_probe");hello.addProperty("format",5);hello.addProperty("dictionary",WireDictionary.HASH);engine.receive(id,"wigo:gui_v4",WireFrames.encode(hello,client,true));
+        require(engine.connected(id)&&replies.size()==1&&replies.get(0).get("plugin").getAsBoolean(),"One-shot discovery survives arrival before the first player snapshot");
+        engine.snapshot(position(id,"Early",UUID.randomUUID(),0,System.currentTimeMillis()));require(engine.connected(id),"First entity tick preserves the early handshake");
+    }
+    private static void menuTransition(){
+        UUID owner=UUID.randomUUID(), viewer=UUID.randomUUID(), world=UUID.randomUUID();
+        long now=System.currentTimeMillis();
+        Map<UUID,List<JsonObject>> log=new HashMap<>();
+        Map<UUID,WireFrames.Session> wire=new HashMap<>();
+        RelayEngine engine=new RelayEngine(out->log.computeIfAbsent(out.player(),id->new ArrayList<>())
+                .add(WireFrames.decode(out.bytes(),16384,wire.get(out.player()))));
+        for(UUID id:List.of(owner,viewer)){
+            var peer=new WireFrames.Session();
+            wire.put(id,peer);
+            var hello=new JsonObject();
+            hello.addProperty("op","plugin_probe");
+            hello.addProperty("format",5);
+            hello.addProperty("dictionary",WireDictionary.HASH);
+            engine.receive(id,"wigo:gui_v4",WireFrames.encode(hello,peer,true));
+            peer.compact=true;
+        }
+        var activity=new JsonObject();
+        activity.addProperty("version",Wire.VERSION);
+        activity.addProperty("kind","gui");
+        activity.addProperty("menu","minecraft:inventory");
+        activity.addProperty("session",1);
+        activity.addProperty("x",0);
+        activity.addProperty("y",0);
+        activity.addProperty("share",true);
+        activity.addProperty("receive",true);
+        activity.addProperty("observers",true);
+        // The plugin can receive a client's first activity before the first entity tick.
+        engine.receive(owner,"wigo:activity_v4",WireFrames.encode(activity,wire.get(owner),false));
+        engine.snapshot(position(owner,"Owner",world,0,now));
+        engine.snapshot(position(viewer,"Viewer",world,2,now));
+        inputActivity(engine,viewer,false,true,wire.get(viewer),0);
+        engine.tick(now);
+        require(ops(log,owner,"network_reset").isEmpty(),"A menu opened during login needs no decoder reset");
+        require(ops(log,owner,"ui_demand").size()==1,"The initial menu is captured on the first entity tick");
+        require(ops(log,owner,"observers").get(0).get("count").getAsInt()==1,"One visible observer");
+        activity.addProperty("menu","minecraft:pause");
+        activity.addProperty("session",2);
+        engine.receive(owner,"wigo:activity_v4",WireFrames.encode(activity,wire.get(owner),false));
+        engine.tick(now+50);
+        engine.tick(now+100);
+        var counts=ops(log,owner,"observers");
+        require(counts.size()==2&&counts.get(1).get("session").getAsInt()==2
+                &&counts.get(1).get("count").getAsInt()==1,"Send the same observer count once for a new menu");
+        engine.snapshot(new PlayerSnapshot(viewer,"Viewer",world,2,64,0,0,false,true,false,now+150));
+        engine.tick(now+150);
+        require(ops(log,owner,"observers").get(2).get("count").getAsInt()==0,"Invisible viewer omitted from the counter");
+        require(ops(log,owner,"ui_demand").size()==2,"Hidden viewer still receives menus");
+    }
+    private static void relay(){
+        Map<UUID,List<JsonObject>> received=new HashMap<>();Map<UUID,WireFrames.Session> clients=new HashMap<>();UUID owner=UUID.randomUUID(),viewer=UUID.randomUUID(),vanilla=UUID.randomUUID(),world=UUID.randomUUID();long now=System.currentTimeMillis();
+        var engine=new RelayEngine(out->{var peer=clients.get(out.player());if(peer==null)throw new AssertionError("Vanilla client received a WIGO packet");received.computeIfAbsent(out.player(),k->new ArrayList<>()).add(WireFrames.decode(out.bytes(),16384,peer));});
+        engine.snapshot(position(owner,"Owner",world,0,now));engine.snapshot(position(viewer,"Viewer",world,2,now));engine.snapshot(position(vanilla,"Vanilla",world,1,now));
+        for(UUID id:List.of(owner,viewer)){
+            var wire=new WireFrames.Session();clients.put(id,wire);var hello=new JsonObject();hello.addProperty("op","plugin_probe");hello.addProperty("format",5);hello.addProperty("dictionary",WireDictionary.HASH);hello.addProperty("textFormat",1);hello.addProperty("textDictionary",ShortTextDictionary.HASH);
+            engine.receive(id,"wigo:gui_v4",WireFrames.encode(hello,wire,true));wire.compact=true;wire.shortText=true;wire.negotiated=true;
+            require(received.get(id).get(0).get("plugin").getAsBoolean(),"Plugin discovery reply");
+            var rules=new JsonObject();rules.addProperty("op","share_rules");rules.addProperty("revision",1);rules.add("rules",SharingRules.defaults().json());input(engine,id,rules,wire);
+        }
+        inputActivity(engine,owner,true,false,clients.get(owner),1);inputActivity(engine,viewer,false,true,clients.get(viewer),1);engine.tick(now);
+        require(ops(received,owner,"ui_demand").stream().anyMatch(j->j.get("needed").getAsBoolean()),"Nearby observer requests capture");
+        JsonArray rect=new JsonArray();for(int v:new int[]{0,0,176,166})rect.add(v);
+        JsonArray fill=new JsonArray();fill.add("r");fill.add(JsonNull.INSTANCE);fill.add(JsonNull.INSTANCE);for(int v:new int[]{0,0,176,166,0xFFCCCCCC,0xFFCCCCCC})fill.add(v);
+        JsonObject reference=JsonParser.parseString("{\"$text\":["+WireDictionary.key("container.inventory")+",0,[],false]}").getAsJsonObject();
+        for(var packet:GuiScene.messages(1,1,reference,rect,new JsonArray[]{fill},new JsonArray[0],JsonNull.INSTANCE,true,true,true))input(engine,owner,packet,clients.get(owner));
+        engine.tick(now+50);require(ops(received,viewer,"open").size()==1,"Observer opens menu");require(!ops(received,viewer,"ui_update").isEmpty(),"Observer receives complete native description");require(!received.containsKey(vanilla),"Non-mod client gets no payloads");
+        var request=new JsonObject();request.addProperty("op","text_request");request.addProperty("actor",owner.toString());request.add("reference",reference);input(engine,viewer,request,clients.get(viewer));require(ops(received,owner,"text_request").size()==1,"Translation fallback only asks the current menu owner");
+        var asked=ops(received,owner,"text_request").get(0);var reply=new JsonObject();reply.addProperty("op","text_reply");reply.add("request",asked.get("request"));reply.addProperty("value","Inventory fallback");input(engine,viewer,reply,clients.get(viewer));require(ops(received,viewer,"text_reply").isEmpty(),"Observer cannot forge owner's caption reply");
+        input(engine,owner,reply,clients.get(owner));require(ops(received,viewer,"text_reply").size()==1&&ops(received,viewer,"text_reply").get(0).get("value").getAsString().equals("Inventory fallback"),"Missing local translation gets owner's literal fallback");
+        int initial=received.get(viewer).size();engine.tick(now+100);require(received.get(viewer).size()==initial,"Unchanged scene/cursor sends no data");
+        engine.snapshot(position(viewer,"Viewer",world,20,now+150));engine.tick(now+150);require(ops(received,viewer,"close").size()==1,"Leaving radius closes menu");require(ops(received,owner,"ui_demand").get(1).get("needed").getAsBoolean()==false,"No observers stops source capture");
+        engine.snapshot(position(viewer,"Viewer",UUID.randomUUID(),1,now+200));engine.tick(now+200);require(ops(received,viewer,"open").size()==1,"Different worlds excluded");
+        engine.snapshot(position(viewer,"Viewer",world,1,now+250));
+        SharingRules hidden=new SharingRules(SharingRules.Mode.WHITELIST,SharingRules.Side.BOTH,Set.of(),List.of());var rules=new JsonObject();rules.addProperty("op","share_rules");rules.addProperty("revision",2);rules.add("rules",hidden.json());input(engine,owner,rules,clients.get(owner));inputActivity(engine,owner,true,false,clients.get(owner),2);engine.tick(now+250);require(ops(received,viewer,"open").size()==1,"Server enforces owner whitelist");
+        engine.disconnect(owner);require(!engine.connected(owner),"Disconnect removes session");
+    }
+    private static void experimental(){
+        UUID owner=UUID.randomUUID(),viewer=UUID.randomUUID(),world=UUID.randomUUID();long now=System.currentTimeMillis();Map<UUID,List<JsonObject>> log=new HashMap<>();Map<UUID,WireFrames.Session> wire=new HashMap<>();
+        RelayEngine engine=new RelayEngine(out->log.computeIfAbsent(out.player(),id->new ArrayList<>()).add(WireFrames.decode(out.bytes(),16384,wire.get(out.player()))));
+        for(UUID id:List.of(owner,viewer)){
+            engine.snapshot(position(id,id==owner?"Owner":"Viewer",world,id==owner?0:2,now));var peer=new WireFrames.Session();wire.put(id,peer);var hello=new JsonObject();hello.addProperty("op","plugin_probe");hello.addProperty("format",5);hello.addProperty("dictionary",WireDictionary.HASH);engine.receive(id,"wigo:gui_v4",WireFrames.encode(hello,peer,true));peer.compact=true;
+        }
+        inputActivity(engine,viewer,false,true,wire.get(viewer),0);
+        var activity=new JsonObject();activity.addProperty("version",4);activity.addProperty("kind","gui");activity.addProperty("menu",MenuCatalog.EXPERIMENTAL);activity.addProperty("module","example_menu");activity.addProperty("session",1);activity.addProperty("window",0);activity.addProperty("x",0);activity.addProperty("y",0);activity.addProperty("hover",-1);activity.addProperty("share",true);activity.addProperty("receive",true);
+        engine.receive(owner,"wigo:activity_v4",WireFrames.encode(activity,wire.get(owner),false));engine.tick(now);require(ops(log,owner,"ui_demand").isEmpty(),"Experimental menu contents not requested without observer opt-in");
+        var caps=new JsonObject();caps.addProperty("op","experimental_caps");caps.addProperty("enabled",true);JsonArray mods=new JsonArray();mods.add("unrelated_mod");caps.add("mods",mods);input(engine,viewer,caps,wire.get(viewer));engine.tick(now+50);require(ops(log,owner,"ui_demand").isEmpty(),"Observer missing required menu mod excluded");
+        mods.add("example_menu");input(engine,viewer,caps,wire.get(viewer));engine.tick(now+100);require(ops(log,owner,"ui_demand").size()==1&&ops(log,owner,"ui_demand").get(0).get("needed").getAsBoolean(),"Matching installed mod enables experimental capture");
+        JsonArray rect=new JsonArray();for(int v:new int[]{0,0,100,80})rect.add(v);JsonArray fill=new JsonArray();fill.add("r");fill.add(JsonNull.INSTANCE);fill.add(JsonNull.INSTANCE);for(int v:new int[]{0,0,100,80,0xFFCCCCCC,0xFFCCCCCC})fill.add(v);
+        JsonArray texture=new JsonArray();texture.add("b");texture.add(JsonNull.INSTANCE);texture.add(JsonNull.INSTANCE);texture.add("example_menu:textures/ui.png");for(int n:new int[]{0,0,100,80,0,1,0,1,-1})texture.add(n);
+        try{GuiScene.validateCommand(texture);throw new AssertionError("Vanilla scene accepted mod texture");}catch(IllegalArgumentException expected){checks++;}
+        GuiScene.validateCommand(texture,true);checks++;
+        for(var packet:GuiScene.messages(1,1,new JsonPrimitive("Experimental"),rect,new JsonArray[]{texture},new JsonArray[0],JsonNull.INSTANCE,true,true,true))input(engine,owner,packet,wire.get(owner));engine.tick(now+150);require(ops(log,viewer,"open").size()==1,"Experimental semantic scene relayed to matching opted-in viewer");
+        caps.addProperty("enabled",false);input(engine,viewer,caps,wire.get(viewer));engine.tick(now+200);require(ops(log,viewer,"close").size()==1,"Opting out closes experimental menu immediately");
+        require(!ExperimentalAccess.allows("example_menu",Set.of("unrelated_mod")),"Different menu mod does not qualify");
+        for(String invalid:List.of("minecraft","wigo","../example","","bad id","UpperCase"))require(!ExperimentalAccess.validId(invalid),"Invalid/reserved mod identifier rejected");
+    }
+    private static List<JsonObject> ops(Map<UUID,List<JsonObject>> log,UUID id,String op){return log.getOrDefault(id,List.of()).stream().filter(j->j.has("op")&&j.get("op").getAsString().equals(op)).toList();}
+    private static void input(RelayEngine engine,UUID id,JsonObject j,WireFrames.Session wire){engine.receive(id,"wigo:gui_v4",WireFrames.encode(j,wire,false));}
+    private static void inputActivity(RelayEngine engine,UUID id,boolean share,boolean receive,WireFrames.Session wire,int revision){var j=new JsonObject();j.addProperty("version",4);j.addProperty("kind",share?"gui":"none");j.addProperty("menu",share?"minecraft:inventory":"");j.addProperty("session",1);j.addProperty("window",0);j.addProperty("x",-16);j.addProperty("y",-16);j.addProperty("hover",-1);j.addProperty("share",share);j.addProperty("receive",receive);j.addProperty("rules",revision);engine.receive(id,"wigo:activity_v4",WireFrames.encode(j,wire,false));}
+    private static PlayerSnapshot position(UUID id,String name,UUID world,double x,long now){return new PlayerSnapshot(id,name,world,x,64,0,0,false,false,false,now);}
+    private static void policy(){String generated=MenuConfig.example();require(MenuConfig.parse(generated).allowClientsWithoutMod(),"Default permits unmodded players");require(!MenuConfig.parse(generated.replace("allow_clients_without_mod = true","allow_clients_without_mod = false")).allowClientsWithoutMod(),"Admin may require WIGO");require(generated.indexOf("allow_clients_without_mod")<generated.indexOf("[menus]"),"Menu-specific options remain last");}
+}

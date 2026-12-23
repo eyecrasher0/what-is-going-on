@@ -26,15 +26,15 @@ public final class LegacyNeoForgePlatform implements Platform.Bindings {
     public static void initialize() {
         activity=channel(Wire.Activity.TYPE.id());gui=channel(Wire.Gui.TYPE.id());state=channel(Wire.State.TYPE.id());
         activity.addListener((NetworkEvent.ClientCustomPayloadEvent event)->{
-            var context=event.getSource();var text=Wire.Activity.CODEC.decode(event.getPayload()).json();context.setPacketHandled(true);
+            var context=event.getSource();String text;try(var scope=dev.wigo.protocol.NetworkSessions.scope(dev.wigo.protocol.NetworkSessions.peer(context.getNetworkManager()))){text=Wire.Activity.CODEC.decode(event.getPayload()).json();}context.setPacketHandled(true);
             if(context.getSender()!=null)context.enqueueWork(()->dev.wigo.WigoServer.activity(context.getSender(),text));
         });
         gui.addListener((NetworkEvent.ClientCustomPayloadEvent event)->{
-            var context=event.getSource();var text=Wire.Gui.CODEC.decode(event.getPayload()).json();context.setPacketHandled(true);
+            var context=event.getSource();String text;try(var scope=dev.wigo.protocol.NetworkSessions.scope(dev.wigo.protocol.NetworkSessions.peer(context.getNetworkManager()))){text=Wire.Gui.CODEC.decode(event.getPayload()).json();}context.setPacketHandled(true);
             if(context.getSender()!=null)context.enqueueWork(()->dev.wigo.WigoServer.gui(context.getSender(),text));
         });
         state.addListener((NetworkEvent.ServerCustomPayloadEvent event)->{
-            var context=event.getSource();var text=Wire.State.CODEC.decode(event.getPayload()).json();context.setPacketHandled(true);
+            var context=event.getSource();String text;try(var scope=dev.wigo.protocol.NetworkSessions.scope(dev.wigo.protocol.NetworkSessions.peer(context.getNetworkManager()))){text=Wire.State.CODEC.decode(event.getPayload()).json();}context.setPacketHandled(true);
             context.enqueueWork(()->receiver.accept(text));
         });
     }

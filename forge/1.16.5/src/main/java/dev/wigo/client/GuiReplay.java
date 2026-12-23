@@ -79,7 +79,10 @@ public final class GuiReplay implements AutoCloseable {
                             g.drawString(mc.font,text,0,0,integer(c,6),c.get(7).getAsBoolean());g.pose().popPose();
                         }else g.drawString(mc.font,text,x,y,integer(c,6),c.get(7).getAsBoolean());
                     }
-                    case "b" -> blit(g,new ResourceLocation(c.get(3).getAsString()),c,4,number(c,8),number(c,9),number(c,10),number(c,11),integer(c,12));
+                    case "b" -> {
+                        var localId=new ResourceLocation(c.get(3).getAsString());
+                        if(menu.requiredMod.isEmpty()||localTexture(localId))blit(g,localId,c,4,number(c,8),number(c,9),number(c,10),number(c,11),integer(c,12));
+                    }
                     case "a" -> {
                         Cached cached=cached(index,c);
                         if(cached.value==null)cached.value=((AtlasTexture)mc.getTextureManager().getTexture(new ResourceLocation(c.get(3).getAsString()))).getSprite(new ResourceLocation(c.get(4).getAsString()));
@@ -173,6 +176,8 @@ public final class GuiReplay implements AutoCloseable {
         Cached existing=cache.get(index);
         if (existing==null||!existing.command.equals(command)) {if (existing!=null) release(existing);existing=new Cached(command);cache.put(index,existing);} return existing;
     }
+    private final java.util.Map<String,Boolean> localAssets=new java.util.HashMap<>();
+    private boolean localTexture(ResourceLocation texture){return localAssets.computeIfAbsent(texture.toString(),ignored->{try{Minecraft.getInstance().getResourceManager().getResource(texture).close();return true;}catch(java.io.IOException unavailable){return false;}});}
     private static void blit(GuiGraphics g,ResourceLocation texture,JsonArray c,int start,float u0,float u1,float v0,float v1,int color) {
         LegacySprites.blit(g,texture,integer(c,start),integer(c,start+2),integer(c,start+1),integer(c,start+3),u0,u1,v0,v1,color);
     }

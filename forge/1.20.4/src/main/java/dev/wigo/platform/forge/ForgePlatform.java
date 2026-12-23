@@ -31,15 +31,15 @@ public final class ForgePlatform implements Platform.Bindings {
         gui=ChannelBuilder.named(Wire.Gui.TYPE.id()).networkProtocolVersion(Wire.VERSION).optional().eventNetworkChannel();
         state=ChannelBuilder.named(Wire.State.TYPE.id()).networkProtocolVersion(Wire.VERSION).optional().eventNetworkChannel();
         activity.addListener((CustomPayloadEvent event)->{
-            var context=event.getSource();var text=Wire.Activity.CODEC.decode(event.getPayload()).json();context.setPacketHandled(true);
+            var context=event.getSource();String text;try(var scope=dev.wigo.protocol.NetworkSessions.scope(dev.wigo.protocol.NetworkSessions.peer(context.getConnection()))){text=Wire.Activity.CODEC.decode(event.getPayload()).json();}context.setPacketHandled(true);
             if(context.isServerSide()&&context.getSender()!=null)context.enqueueWork(()->dev.wigo.WigoServer.activity(context.getSender(),text));
         });
         gui.addListener((CustomPayloadEvent event)->{
-            var context=event.getSource();var text=Wire.Gui.CODEC.decode(event.getPayload()).json();context.setPacketHandled(true);
+            var context=event.getSource();String text;try(var scope=dev.wigo.protocol.NetworkSessions.scope(dev.wigo.protocol.NetworkSessions.peer(context.getConnection()))){text=Wire.Gui.CODEC.decode(event.getPayload()).json();}context.setPacketHandled(true);
             if(context.isServerSide()&&context.getSender()!=null)context.enqueueWork(()->dev.wigo.WigoServer.gui(context.getSender(),text));
         });
         state.addListener((CustomPayloadEvent event)->{
-            var context=event.getSource();var text=Wire.State.CODEC.decode(event.getPayload()).json();context.setPacketHandled(true);
+            var context=event.getSource();String text;try(var scope=dev.wigo.protocol.NetworkSessions.scope(dev.wigo.protocol.NetworkSessions.peer(context.getConnection()))){text=Wire.State.CODEC.decode(event.getPayload()).json();}context.setPacketHandled(true);
             if(context.isClientSide())context.enqueueWork(()->receiver.accept(text));
         });
     }
@@ -51,6 +51,13 @@ public final class ForgePlatform implements Platform.Bindings {
     public boolean canSendGui() {var connection=connection();return connection!=null&&gui.isRemotePresent(connection);}
     public void send(Wire.Activity payload) {var connection=connection();connection.send(packet(payload,threshold(connection),PacketFlow.SERVERBOUND));}
     public void send(Wire.Gui payload) {var connection=connection();connection.send(packet(payload,threshold(connection),PacketFlow.SERVERBOUND));}
+    public static void sendPlugin(CustomPacketPayload payload) {
+        var connection=connection();
+        if(connection==null) return;
+        try(var scope=dev.wigo.protocol.NetworkSessions.scope(dev.wigo.protocol.NetworkSessions.peer(connection))) {
+            connection.send(packet(payload,threshold(connection),PacketFlow.SERVERBOUND));
+        }
+    }
     private static int threshold(Connection connection) {
         var encoder=connection.channel().pipeline().get(CompressionEncoder.class);return encoder==null?-1:encoder.getThreshold();
     }

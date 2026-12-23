@@ -16,6 +16,11 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class ScreenCaptureMixin {
     @WrapMethod(method="renderWithTooltip")
     private void capture(GuiGraphics graphics, int x, int y, float delta, Operation<Void> original) {
+        if(dev.wigo.client.ExperimentalMenus.capture((Screen)(Object)this)){
+            GuiCapture.begin((Screen)(Object)this,graphics,x,y);
+            try{original.call(graphics,x,y,delta);}finally{GuiCapture.end();}
+            ObserverBadge.draw(graphics,(Screen)(Object)this);return;
+        }
         original.call(graphics,x,y,delta);
         Screen screen = (Screen)(Object)this;
         GuiCapture.begin(screen, graphics, x, y);

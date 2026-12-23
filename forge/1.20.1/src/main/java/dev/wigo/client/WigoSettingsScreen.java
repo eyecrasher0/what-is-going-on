@@ -72,6 +72,9 @@ public final class WigoSettingsScreen extends WigoScreen {
             },!chatAllowed?"wigo.settings.admin.blocked":!Settings.menuEnabled(dev.wigo.config.MenuCatalog.CHAT)
                     ?"wigo.settings.shareCommands.disabled":"wigo.settings.shareCommands.description");
             commands.active=chatAllowed&&Settings.menuEnabled(dev.wigo.config.MenuCatalog.CHAT);controls.add(commands);
+            controls.add(button(toggle("wigo.settings.experimental.share",Settings.shareExperimentalMenus),()->{
+                Settings.shareExperimentalMenus=!Settings.shareExperimentalMenus;Settings.save();GuiCapture.resync();rebuildWidgets();
+            },"wigo.settings.experimental.share.description"));
         } else {
             controls.add(button(toggle("wigo.settings.receive",Settings.receive), () -> {
                 Settings.receive = !Settings.receive; Settings.save();
@@ -86,6 +89,9 @@ public final class WigoSettingsScreen extends WigoScreen {
             controls.add(button(toggle("wigo.settings.unsupported",Settings.showUnsupportedMenus), () -> {
                 Settings.showUnsupportedMenus = !Settings.showUnsupportedMenus; Settings.save(); rebuildWidgets();
             }, "wigo.settings.unsupported.description"));
+            controls.add(button(toggle("wigo.settings.experimental.show",Settings.showExperimentalMenus),()->{
+                Settings.showExperimentalMenus=!Settings.showExperimentalMenus;Settings.save();rebuildWidgets();
+            },"wigo.settings.experimental.show.description"));
             slider("transparency",Settings.transparency,0,100,v -> Settings.transparency = v);
             controls.add(button(toggle("wigo.settings.autoBrightness",Settings.autoBrightness),()->{
                 Settings.autoBrightness=!Settings.autoBrightness;Settings.save();rebuildWidgets();

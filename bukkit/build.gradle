@@ -1,0 +1,34 @@
+plugins { id 'java'; id 'com.gradleup.shadow' version '9.4.3' }
+version='1.1.0'
+group='dev.wigo'
+base { archivesName='wigo-bukkit' }
+repositories {
+    mavenCentral()
+    maven { url='https://hub.spigotmc.org/nexus/content/repositories/snapshots/' }
+}
+dependencies {
+    annotationProcessor 'com.github.bsideup.jabel:jabel-javac-plugin:1.0.0'
+    compileOnly 'com.github.bsideup.jabel:jabel-javac-plugin:1.0.0'
+    compileOnly 'org.spigotmc:spigot-api:1.16.5-R0.1-SNAPSHOT'
+    implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'io.netty:netty-buffer:4.1.115.Final'
+    implementation 'io.netty:netty-codec:4.1.115.Final'
+    testImplementation 'org.spigotmc:spigot-api:1.16.5-R0.1-SNAPSHOT'
+}
+java { toolchain.languageVersion=JavaLanguageVersion.of(17); sourceCompatibility=JavaVersion.VERSION_17; targetCompatibility=JavaVersion.VERSION_1_8 }
+tasks.withType(JavaCompile).configureEach { options.encoding='UTF-8' }
+tasks.named('compileJava') { options.release=8; options.compilerArgs += ['-Xplugin:jabel'] }
+tasks.named('compileTestJava') { options.release=17 }
+processResources { inputs.property 'version',project.version; filesMatching('plugin.yml') { expand version:project.version } }
+jar { archiveClassifier='slim'; from('../LICENSE') }
+shadowJar {
+    archiveClassifier=''
+    relocate 'com.google.gson','dev.wigo.internal.gson'
+    relocate 'io.netty','dev.wigo.internal.netty'
+    exclude 'META-INF/*.SF','META-INF/*.RSA','META-INF/*.DSA','module-info.class','META-INF/versions/**'
+    from('../LICENSE')
+    preserveFileTimestamps=false; reproducibleFileOrder=true
+}
+tasks.register('verifyBridge',JavaExec) { dependsOn testClasses; classpath=sourceSets.test.runtimeClasspath; mainClass='dev.wigo.bukkit.BridgeTest' }
+tasks.named('test') { enabled=false }
+check.dependsOn verifyBridge

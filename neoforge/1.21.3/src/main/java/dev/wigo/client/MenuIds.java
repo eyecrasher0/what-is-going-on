@@ -14,6 +14,7 @@ public final class MenuIds {
     public static String of(Screen screen,String kind) {
         if(screen==null||kind.equals("none"))return "";
         if(WigoLinks.owns(screen))return MenuCatalog.SETTINGS;
+        if(kind.equals("gui")&&ExperimentalMenus.capture(screen))return MenuCatalog.EXPERIMENTAL;
         if(screen instanceof CreativeModeInventoryScreen)return "minecraft:creative_inventory";
         if(screen instanceof ContainerScreen && screen.getTitle().getContents() instanceof TranslatableContents title
                 && title.getKey().equals("container.enderchest"))return MenuCatalog.ENDER_CHEST;

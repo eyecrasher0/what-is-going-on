@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "wigo",
+  "version": "${version}",
+  "name": "What is going on (WIGO)",
+  "icon": "assets/wigo/icon.png",
+  "description": "Live nearby menu state rendered with the observer's local Minecraft resources.",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.wigo.platform.fabric.WigoFabric"
+    ],
+    "client": [
+      "dev.wigo.platform.fabric.WigoFabricClient"
+    ]
+  },
+  "mixins": [
+    "wigo.mixins.json",
+    {
+      "config": "wigo.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25",
+    "fabric-api": ">=0.169.3"
+  },
+  "license": "GPL-3.0-only"
+}

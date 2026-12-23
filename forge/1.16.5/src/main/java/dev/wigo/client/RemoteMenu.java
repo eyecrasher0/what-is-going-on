@@ -10,6 +10,7 @@ import java.util.*;
 
 public final class RemoteMenu {
     public final UUID owner;
+    public String requiredMod="";
     public final MirrorState state = new MirrorState();
     public GuiScene scene;
     public boolean renderUnsupported;
@@ -62,9 +63,10 @@ public final class RemoteMenu {
         boolean committed = state.accept(json);
         if (op.equals("open")) {
             readyTime=0;
+            requiredMod=json.has("module")?json.get("module").getAsString():"";
             renderUnsupported = false;
             dragItems.clear();dragCarried=null;
-            scene = state.kind.equals("gui") ? new GuiScene(state.session, json.has("uiRevision") ? json.get("uiRevision").getAsLong() : 0) : null;
+            scene = state.kind.equals("gui") ? new GuiScene(state.session, json.has("uiRevision") ? json.get("uiRevision").getAsLong() : 0, !requiredMod.isEmpty()&&dev.wigo.protocol.ExperimentalAccess.validId(requiredMod)&&Settings.showExperimentalMenus&&dev.wigo.platform.Platform.get().isModLoaded(requiredMod)) : null;
             items = new ItemStack[state.slotCount]; Arrays.fill(items, ItemStack.EMPTY);
             decoded = new JsonElement[state.slotCount];
             decodedCarried = JsonNull.INSTANCE; carried = ItemStack.EMPTY;

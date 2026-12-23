@@ -9,17 +9,17 @@ import java.util.*;
 public final class MenuConfig {
     public static final String FILE_NAME="wigo-server.toml";
     private static final List<String> SHARING_KEYS=dev.wigo.compat.Java8.list("max_menu_distance","allow_player_distance",
-            "count_invisible_observers","count_spectator_observers","allow_observer_counter","allow_smooth_mode");
+            "count_invisible_observers","count_spectator_observers","allow_observer_counter","allow_smooth_mode","allow_clients_without_mod");
     private final Map<String,Boolean> values;
     private final boolean allAllowed;
     private final int maxMenuDistance;
     private final boolean allowPlayerDistance;
-    private final boolean countInvisibleObservers,countSpectatorObservers,allowObserverCounter,allowSmoothMode;
-    private MenuConfig(Map<String,Boolean> values) {this(values,SharingDistance.DEFAULT,true,false,false,true,true);}
-    private MenuConfig(Map<String,Boolean> values,int maximum,boolean personal,boolean invisible,boolean spectator,boolean counter,boolean smooth) {
+    private final boolean countInvisibleObservers,countSpectatorObservers,allowObserverCounter,allowSmoothMode,allowClientsWithoutMod;
+    private MenuConfig(Map<String,Boolean> values) {this(values,SharingDistance.DEFAULT,true,false,false,true,true,true);}
+    private MenuConfig(Map<String,Boolean> values,int maximum,boolean personal,boolean invisible,boolean spectator,boolean counter,boolean smooth,boolean clients) {
         this.values=dev.wigo.compat.Java8.copyMap(values);allAllowed=values.values().stream().allMatch(Boolean::booleanValue);
         maxMenuDistance=maximum;allowPlayerDistance=personal;
-        countInvisibleObservers=invisible;countSpectatorObservers=spectator;allowObserverCounter=counter;allowSmoothMode=smooth;
+        countInvisibleObservers=invisible;countSpectatorObservers=spectator;allowObserverCounter=counter;allowSmoothMode=smooth;allowClientsWithoutMod=clients;
     }
     public int maxMenuDistance(){return maxMenuDistance;}
     public boolean allowPlayerDistance(){return allowPlayerDistance;}
@@ -27,6 +27,7 @@ public final class MenuConfig {
     public boolean countSpectatorObservers(){return countSpectatorObservers;}
     public boolean allowObserverCounter(){return allowObserverCounter;}
     public boolean allowSmoothMode(){return allowSmoothMode;}
+    public boolean allowClientsWithoutMod(){return allowClientsWithoutMod;}
     public static MenuConfig defaults() {
         Map<String,Boolean> values=new LinkedHashMap<>();
         for(var menu:MenuCatalog.menus())values.put(menu.id(),true);
@@ -43,7 +44,7 @@ public final class MenuConfig {
     public static MenuConfig parse(String text) {
         Map<String,Boolean> values=new LinkedHashMap<>(defaults().values);
         Set<String> seen=new HashSet<>(),tables=new HashSet<>();String table="";boolean personal=true;int number=0,maximum=SharingDistance.DEFAULT;
-        boolean invisible=false,spectator=false,counter=true,smooth=true;
+        boolean invisible=false,spectator=false,counter=true,smooth=true,clients=true;
         for(String line:text.split("\\R",-1)) {
             number++;int comment=line.indexOf('#');
             if(comment>=0)line=line.substring(0,comment);
@@ -69,6 +70,7 @@ public final class MenuConfig {
                         case "count_spectator_observers" -> spectator=enabled;
                         case "allow_observer_counter" -> counter=enabled;
                         case "allow_smooth_mode" -> smooth=enabled;
+                        case "allow_clients_without_mod" -> clients=enabled;
                     }
                 }
                 continue;
@@ -87,7 +89,7 @@ public final class MenuConfig {
             values.put(id,Boolean.valueOf(value));
         }
         if(!tables.contains("[menus]"))throw invalid(number,"missing [menus] table");
-        return new MenuConfig(values,maximum,personal,invisible,spectator,counter,smooth);
+        return new MenuConfig(values,maximum,personal,invisible,spectator,counter,smooth,clients);
     }
     private static IllegalArgumentException invalid(int line,String message) {return new IllegalArgumentException("line "+line+": "+message);}
     public static String example() {
@@ -97,7 +99,16 @@ public final class MenuConfig {
     }
     private static String menuLabel(MenuCatalog.Menu menu){return "# "+menu.english()+" / "+menu.russian()+"\n";}
     private static String sharingDescription(String key) {
-        return switch(key) {case "max_menu_distance" -> """
+        return switch(key) {case "allow_clients_without_mod" -> """
+            # allow_clients_without_mod — English
+            # true: players without WIGO may join normally. Default: true.
+            # false: WIGO is required; clients have 10 seconds after joining to identify it.
+            # Players without WIGO never share or receive menus.
+            # allow_clients_without_mod — Русский
+            # true: игроки без WIGO могут заходить на сервер. По умолчанию true.
+            # false: требуется WIGO; после входа даётся 10 секунд на проверку клиента.
+            # Игроки без WIGO не передают и не получают меню.
+            """;case "max_menu_distance" -> """
             # max_menu_distance — English
             # Maximum distance in blocks at which players can receive another player's menu.
             # Range: 1–128; default: 8. Example: 16 allows owners to choose 1–16 blocks.
@@ -207,6 +218,7 @@ public final class MenuConfig {
             legacy=new HashSet<>(dev.wigo.compat.Java8.lines(new String(dev.wigo.compat.Java8.readAllBytes(stream),StandardCharsets.UTF_8)).collect(java.util.stream.Collectors.collectingAndThen(java.util.stream.Collectors.toList(),java.util.Collections::unmodifiableList)));
         }
         for(String key:SHARING_KEYS)legacy.addAll(dev.wigo.compat.Java8.lines(sharingDescription(key)).map(dev.wigo.compat.Java8::strip).collect(java.util.stream.Collectors.collectingAndThen(java.util.stream.Collectors.toList(),java.util.Collections::unmodifiableList)));
+        for(var menu:MenuCatalog.menus())legacy.add(dev.wigo.compat.Java8.strip(menuLabel(menu)));
         // Only whole generated comment lines are replaced; values, inline comments and
         // administrator notes remain intact.
         StringBuilder kept=new StringBuilder();
@@ -227,7 +239,7 @@ public final class MenuConfig {
         String cleaned=text;
         StringBuilder added = new StringBuilder();
         for (var menu : MenuCatalog.menus()) {
-            if (!menu.id().equals(MenuCatalog.SETTINGS) && !menu.id().equals(MenuCatalog.ENDER_CHEST)) continue;
+            if (!menu.id().equals(MenuCatalog.SETTINGS) && !menu.id().equals(MenuCatalog.ENDER_CHEST) && !menu.id().equals(MenuCatalog.EXPERIMENTAL)) continue;
             boolean present = dev.wigo.compat.Java8.lines(cleaned).map(l -> dev.wigo.compat.Java8.strip(l.split("#", 2)[0]))
                     .anyMatch(l -> l.matches("\\\"" + java.util.regex.Pattern.quote(menu.id()) + "\\\"\\s*=.*"));
             // Older releases included ender chests in the three-row chest rule.

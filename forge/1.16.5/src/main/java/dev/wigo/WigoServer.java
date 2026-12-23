@@ -1,4 +1,5 @@
 package dev.wigo;
+import dev.wigo.protocol.ExperimentalAccess;
 import dev.wigo.protocol.NetworkBatch;
 
 import com.google.gson.*;
@@ -23,6 +24,7 @@ public final class WigoServer {
     private static final int MAX_PANELS = 8;
     private static final Map<UUID, Activity> activities = new HashMap<>();
     private static final Map<UUID, Flow> flows = new HashMap<>();
+    private static final Map<UUID,Integer> connectedSince = new HashMap<>();
 
     public static void activity(ServerPlayerEntity player, String text) {
         try {
@@ -55,6 +57,8 @@ public final class WigoServer {
                 ProtocolText.validate(value,MirrorState.MAX_TITLE_CHARS);title=dev.wigo.protocol.LegacyJson.copy(value);
             }
             String menu=json.has("menu")?json.get("menu").getAsString():"";
+            String module=menu.equals(MenuCatalog.EXPERIMENTAL)&&json.has("module")?json.get("module").getAsString():"";
+            if(menu.equals(MenuCatalog.EXPERIMENTAL)&&!ExperimentalAccess.validId(module))return;
             JsonObject labels=newMenu?null:a.labels;
             if(json.has("labels")) {
                 labels=json.getAsJsonObject("labels");if(labels.size()>2)return;
@@ -74,7 +78,7 @@ public final class WigoServer {
             a.observers=observers&&peer!=null&&peer.observerCounts;
             a.panel=kind.equals("unsupported")?panel:"";
             a.title = kind.equals("chest") ? title : null;
-            a.menu=menu;
+            a.menu=menu;a.module=module;
             a.labels=labels;
             a.expectedRules=rules;
         } catch (RuntimeException ignored) { /* Invalid metadata never disconnects the game. */ }
@@ -90,6 +94,7 @@ public final class WigoServer {
             }
             if(NetworkControl.receive(player,packet))return;
             if(TextFallbacks.receive(player,packet))return;
+            if(packet.get("op").getAsString().equals("experimental_caps")){activities.computeIfAbsent(player.getUUID(),id->new Activity()).experimentalMods=ExperimentalAccess.read(packet);return;}
             if(packet.get("op").getAsString().equals("share_rules")) {
                 Activity a=activities.computeIfAbsent(player.getUUID(),id->new Activity());
                 int tick=player.level.getServer().getTickCount();
@@ -123,6 +128,8 @@ public final class WigoServer {
         ServerMenus.tick(server);
         List<ServerPlayerEntity> players = server.getPlayerList().getPlayers();
         for(ServerPlayerEntity player:players) {
+            int since=connectedSince.computeIfAbsent(player.getUUID(),id->server.getTickCount());
+            if(!ServerMenus.allowClientsWithoutMod()&&!Platform.get().canSend(player)&&server.getTickCount()-since>=200) {player.connection.disconnect(new net.minecraft.util.text.StringTextComponent("This server requires WIGO on your client. Install WIGO for your Minecraft version and reconnect."));continue;}
             Activity a=activities.get(player.getUUID());
             if(a!=null&&a.policyRevision!=ServerMenus.revision()&&player.connection!=null&&Platform.get().canSend(player)) {
                 JsonObject rules=new JsonObject();rules.addProperty("op","server_rules");
@@ -237,11 +244,13 @@ public final class WigoServer {
     private static boolean visibleTo(ServerPlayerEntity actor,ServerPlayerEntity observer) {
         Activity activity = activities.get(actor.getUUID());
         Activity watching=activities.get(observer.getUUID());
+        if(!ExperimentalAccess.allows(activity.module,watching==null?dev.wigo.compat.Java8.set():watching.experimentalMods))return false;
         SharingRules rules = activity.rules;
         double forward = actor.isSleeping() && activity.menu.equals("minecraft:chat") ? 0 : SharingRules.PANEL_FORWARD_OFFSET;
         return rules.allowsPlayer(observer.getUUID(),observer.getGameProfile().getName())
                 && (ServerMenus.allowSmoothMode()&&watching!=null&&watching.smooth||rules.allowsPosition(observer.getX()-actor.getX(),observer.getZ()-actor.getZ(),activity.yaw,forward));
     }
+    public static String experimentalModule(ServerPlayerEntity player){Activity a=activities.get(player.getUUID());return a==null?"":a.module;}
     public static boolean mayObserve(ServerPlayerEntity actor,ServerPlayerEntity observer) {
         Activity watching=activities.get(observer.getUUID());
         return actor!=observer&&watching!=null&&watching.receive&&valid(actor)&&actor.level==observer.level
@@ -380,7 +389,7 @@ public final class WigoServer {
         GuiRelay.disconnect(player);
         Flow flow = flows.remove(player.getUUID());
         if (flow != null) close(player.level.getServer(), flow);
-        activities.remove(player.getUUID());
+        activities.remove(player.getUUID());connectedSince.remove(player.getUUID());
         TextFallbacks.disconnect(player.getUUID());
         for (Flow other : flows.values()) other.watchers.remove(player.getUUID());
     }
@@ -388,9 +397,10 @@ public final class WigoServer {
         for(Flow flow:flows.values())flow.watchers.remove(observer.getUUID());
         GuiRelay.resnapshot(observer);
     }
-    public static void clear() { flows.clear(); activities.clear(); GuiRelay.clear(); ServerMenus.clear();TextFallbacks.clear(); }
+    public static void clear() { flows.clear(); activities.clear(); connectedSince.clear(); GuiRelay.clear(); ServerMenus.clear();TextFallbacks.clear(); }
 
     private static final class Activity {
+        String module="";Set<String> experimentalMods=dev.wigo.compat.Java8.set();
         CursorStyle cursorStyle=CursorStyle.ARROW;
         SharingRules rules=SharingRules.defaults();
         long expectedRules,rulesRevision,policyRevision=-1;
@@ -427,6 +437,6 @@ public final class WigoServer {
             encoded = new JsonElement[items.length]; Arrays.fill(encoded, JsonNull.INSTANCE);
         }
     }
-    @com.github.bsideup.jabel.Desugar
-    private record DragInput(int type,int[] slots) {}
+        @com.github.bsideup.jabel.Desugar
+        private record DragInput(int type,int[] slots) {}
 }

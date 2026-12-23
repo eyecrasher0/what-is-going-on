@@ -46,6 +46,7 @@ public final class ServerMenus {
     public static boolean countSpectatorObservers(){return config.countSpectatorObservers();}
     public static boolean allowObserverCounter(){return config.allowObserverCounter();}
     public static boolean allowSmoothMode(){return config.allowSmoothMode();}
+    public static boolean allowClientsWithoutMod(){return config.allowClientsWithoutMod();}
     public static java.util.Set<String> blocked() {return config.blocked();}
     public static void clear() {owner=null;config=MenuConfig.defaults();modified=null;size=-1;nextCheck=0;}
 }

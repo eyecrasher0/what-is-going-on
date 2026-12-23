@@ -1,0 +1,46 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.20.1'
+}
+
+version = '1.1.0'
+
+group = 'dev.wigo'
+
+base { archivesName = 'wigo-fabric-26.4' }
+
+repositories { mavenCentral() }
+
+dependencies {
+    minecraft 'com.mojang:minecraft:26.4'
+    implementation 'net.fabricmc:fabric-loader:0.20.1'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.169.3+26.4'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+    options.compilerArgs += ['-Xmaxerrs','600']
+}
+
+loom.runs {
+    client { runDir 'run/client' }
+    server { runDir 'run/server'; programArg 'nogui' }
+}
+
+tasks.register('verifyProtocol', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.wigo.protocol.MirrorStateTest'
+}
+// The protocol suite has its own executable assertion harness.
+tasks.named('test') { enabled = false }
+check.dependsOn verifyProtocol
+
+apply from: '../../gradle/release.gradle'

@@ -8,7 +8,18 @@ import java.nio.file.Path;
 public final class Platform {
     private static Bindings bindings;
     private Platform() {}
-    public static void install(Bindings value) { bindings=value; }
+    public static void install(Bindings value) {
+        bindings=new Bindings(){
+            public boolean canSend(ServerPlayer player){return value.canSend(player);}
+            public void send(ServerPlayer player,Wire.State payload){value.send(player,payload);}
+            public boolean canSendActivity(){return dev.wigo.client.PluginConnection.active()||value.canSendActivity();}
+            public boolean canSendGui(){return dev.wigo.client.PluginConnection.active()||value.canSendGui();}
+            public void send(Wire.Activity payload){value.send(payload);}
+            public void send(Wire.Gui payload){value.send(payload);}
+            public Path configDirectory(){return value.configDirectory();}
+            public boolean isModLoaded(String id){return value.isModLoaded(id);}
+        };
+    }
     public static Bindings get() {
         if(bindings==null) throw new IllegalStateException("WIGO platform not initialized");
         return bindings;

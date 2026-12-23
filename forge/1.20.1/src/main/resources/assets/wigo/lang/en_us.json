@@ -212,5 +212,9 @@
   "wigo.settings.shareChat.description": "Share your chat draft. Turning this off also hides commands and nearby draft previews.",
   "wigo.settings.shareCommands": "Share commands",
   "wigo.settings.shareCommands.description": "Share drafts starting with /. Turn this off to keep commands private while sharing normal messages.",
-  "wigo.settings.shareCommands.disabled": "Enable chat sharing first."
+  "wigo.settings.shareCommands.disabled": "Enable chat sharing first.",
+  "wigo.settings.experimental.share": "Experimental mod menus: %s",
+  "wigo.settings.experimental.share.description": "Try sharing unsupported mod screens. Viewers must enable experimental menus and have the same menu mod. Uses their local textures; some custom drawing may be missing. Off by default.",
+  "wigo.settings.experimental.show": "Experimental mod menus: %s",
+  "wigo.settings.experimental.show.description": "Try viewing mod screens when you have the menu mod installed and the owner enables sharing them. Experimental: some screens may look incomplete. Off by default."
 }

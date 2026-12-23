@@ -32,8 +32,8 @@ public final class GuiRelay {
 
     public static void receive(ServerPlayerEntity actor, JsonObject packet, long session) {
         if (packet.get("session").getAsLong() != session) return;
-        GuiScene scene = sources.computeIfAbsent(actor.getUUID(), ignored -> new GuiScene(session, 0));
-        if (scene.session != session) { scene = new GuiScene(session, 0); sources.put(actor.getUUID(), scene); }
+        GuiScene scene = sources.computeIfAbsent(actor.getUUID(), ignored -> new GuiScene(session, 0,!WigoServer.experimentalModule(actor).isEmpty()));
+        if (scene.session != session) { scene = new GuiScene(session, 0,!WigoServer.experimentalModule(actor).isEmpty()); sources.put(actor.getUUID(), scene); }
         try { scene.accept(packet); }
         catch (RuntimeException invalid) {
             sources.remove(actor.getUUID());
@@ -71,7 +71,8 @@ public final class GuiRelay {
         if (changed) flow.revision++;
         if (!newcomers.isEmpty()) {
             JsonObject open = base(flow, "open");
-            open.addProperty("kind", kind); open.addProperty("rows", 0); open.addProperty("size", 0);
+            open.addProperty("kind", kind);
+            if(!WigoServer.experimentalModule(actor).isEmpty())open.addProperty("module",WigoServer.experimentalModule(actor)); open.addProperty("rows", 0); open.addProperty("size", 0);
             open.addProperty("name", actor.getGameProfile().getName()); open.addProperty("yaw", flow.yaw);
             open.addProperty("side",side.name());
             open.addProperty("distance",distance);

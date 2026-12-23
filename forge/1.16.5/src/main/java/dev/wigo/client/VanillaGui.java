@@ -35,6 +35,7 @@ public final class VanillaGui {
         return false;
     }
     public static boolean nativeDrawing(Class<?> graphics) {
+        if(GuiCapture.experimental())return true;
         // Inspect only unowned draw calls, during the requested capture pass.
         // Find the caller beyond the graphics facade, including Mixin wrappers.
         StackTraceElement[] frames=Thread.currentThread().getStackTrace();

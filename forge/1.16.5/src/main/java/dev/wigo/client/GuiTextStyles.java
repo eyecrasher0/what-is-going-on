@@ -23,7 +23,7 @@ public final class GuiTextStyles {
         if(previous[0]!=null)append(runs,text,previous[0]);return runs;
     }
     private static void append(JsonArray runs,StringBuilder text,Style style) {
-        String font=font(style);if(!font.startsWith("minecraft:"))font="minecraft:default";
+        String font=font(style);if(!font.startsWith("minecraft:")&&!GuiCapture.experimental())font="minecraft:default";
         int flags=(style.isBold()?1:0)|(style.isItalic()?2:0)|(style.isUnderlined()?4:0)|(style.isStrikethrough()?8:0)|(style.isObfuscated()?16:0);
         runs.add(GuiCapture.array(text.toString(),font,style.getColor()==null?null:style.getColor().getValue(),flags));
     }
