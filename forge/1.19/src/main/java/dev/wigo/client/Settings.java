@@ -13,6 +13,8 @@ public final class Settings {
     /** True after this start could read neither the settings nor their backup. */
     public static boolean recovered = false;
     public static boolean introShown = false;
+    /** The newest version the player has already been told about. */
+    public static String notifiedUpdate = "";
     public static int maxPanels = PanelChoice.MAX_PANELS;
     private static List<SharingRules.PlayerRef> hidden = new ArrayList<>();
     public static List<SharingRules.PlayerRef> hiddenPlayers() {return java.util.Collections.unmodifiableList(new ArrayList<>(hidden));}
@@ -127,7 +129,7 @@ public final class Settings {
         json.addProperty("autoBrightness",autoBrightness);json.addProperty("panelOffset",panelOffset);json.addProperty("panelPitch",panelPitch);
         json.addProperty("realisticMirroring", realisticMirroring); json.add("sharing", rules.json());
         json.addProperty("smoothMenus",smoothMenus);
-        json.addProperty("introShown",introShown);json.addProperty("privateMenus",true);json.addProperty("maxPanels",maxPanels);
+        json.addProperty("introShown",introShown);json.addProperty("notifiedUpdate",notifiedUpdate);json.addProperty("privateMenus",true);json.addProperty("maxPanels",maxPanels);
         JsonArray hide=new JsonArray();hidden.forEach(p->hide.add(p.json()));json.add("hiddenPlayers",hide);
         json.addProperty("showObservers",showObservers);json.addProperty("sharingDistance",sharingDistance);
         json.addProperty("cursorStyle",cursorStyle.key);
@@ -140,6 +142,7 @@ public final class Settings {
     public static void read(JsonObject json) {
         SharingRules next = savedRules(json);
         List<SharingRules.PlayerRef> hide = json.has("hiddenPlayers") ? SharingRules.parsePlayers(json.getAsJsonArray("hiddenPlayers")) : new ArrayList<>();
+        String notified=json.has("notifiedUpdate")?json.get("notifiedUpdate").getAsString():"";
         boolean intro=flag(json,"introShown",false);int panels=amount(json,"maxPanels",PanelChoice.MAX_PANELS,1,PanelChoice.MAX_PANELS);
         List<SharingRules.PlayerRef> white = json.has("whitelist") ? SharingRules.parsePlayers(json.getAsJsonArray("whitelist")) : List.of();
         List<SharingRules.PlayerRef> black = json.has("blacklist") ? SharingRules.parsePlayers(json.getAsJsonArray("blacklist")) : List.of();
@@ -159,7 +162,7 @@ public final class Settings {
         rules = new SharingRules(next.mode(), next.side(), next.disabled(), next.mode() == SharingRules.Mode.ALL ? List.of()
                 : next.mode() == SharingRules.Mode.WHITELIST ? white : black);
         whitelist = new ArrayList<>(white); blacklist = new ArrayList<>(black); rulesRevision++;
-        hidden = new ArrayList<>(hide);introShown=intro;maxPanels=panels;
+        hidden = new ArrayList<>(hide);introShown=intro;notifiedUpdate=notified;maxPanels=panels;
         enabled=nextEnabled;shareCommands=commands;shareExperimentalMenus=experimentalShare;showExperimentalMenus=experimentalShow;share = nextShare; receive = nextReceive; showUnsupportedMenus = nextUnsupported;
         transparency = alpha; size = scale; curvature = bend; realisticMirroring = mirror; smoothMenus = smooth;
         brightness = light; reverseCurvature = reverse;

@@ -19,7 +19,7 @@ public final class WigoForgeClient {
     private static void keys(RegisterKeyMappingsEvent event) {
         GuiRendererFactory.install((state,mc,factories)->new GuiRenderer(state,mc.renderBuffers().bufferSource(),factories.stream().map(Supplier::get).toList()));
         WigoClient.initialize();
-        event.register(WigoClient.settingsKey());
+        event.register(WigoClient.settingsKey());event.register(WigoClient.sharingKey());
         ForgePlatform.clientReceiver(WigoClient::receive);
     }
     private static void tick(TickEvent.ClientTickEvent.Post event) {

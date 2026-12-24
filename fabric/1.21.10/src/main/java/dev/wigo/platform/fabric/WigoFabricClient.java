@@ -15,7 +15,7 @@ public final class WigoFabricClient implements ClientModInitializer {
     @Override public void onInitializeClient() {
         GuiRendererFactory.install((state,mc,factories)->new GuiRenderer(state,mc.renderBuffers().bufferSource(),mc.gameRenderer.getSubmitNodeStorage(),mc.gameRenderer.getFeatureRenderDispatcher(),factories.stream().map(Supplier::get).toList()));
         WigoClient.initialize();
-        KeyBindingHelper.registerKeyBinding(WigoClient.settingsKey());
+        KeyBindingHelper.registerKeyBinding(WigoClient.settingsKey());KeyBindingHelper.registerKeyBinding(WigoClient.sharingKey());
         ClientPlayNetworking.registerGlobalReceiver(Wire.State.TYPE,(payload,context)->WigoClient.receive(payload.json()));
         ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->WigoClient.joined());
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->WigoClient.disconnected());

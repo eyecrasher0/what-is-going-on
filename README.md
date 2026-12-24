@@ -13,7 +13,7 @@ WIGO displays nearby players' open menus as panels beside them in the world. You
 ## Requirements
 
 - For Paper, Spigot, Purpur or Folia servers, use the [server plugin](bukkit/README.md). Participating clients still need the WIGO mod.
-- Select the build for your exact Minecraft version and loader (Fabric, Forge or NeoForge) from [Releases](https://github.com/EyeCrasher07/what-is-going-on/releases).
+- Select the build for your exact Minecraft version and loader (Fabric, Forge or NeoForge) from [Releases](https://github.com/eyecrasher0/what-is-going-on/releases).
 - Fabric builds also need Fabric API and a compatible Fabric Loader.
 - Use the Java runtime required by your Minecraft version. For Minecraft releases through 1.20.4, WIGO needs Java 17. The Forge build for Minecraft 1.16.5 also supports Java 8.
 
@@ -40,6 +40,6 @@ The JAR is saved in `fabric/26.4/build/libs/`.
 
 ## License
 
-[GPL-3.0-only](https://github.com/EyeCrasher07/what-is-going-on/blob/main/LICENSE).
+[GPL-3.0-only](https://github.com/eyecrasher0/what-is-going-on/blob/main/LICENSE).
 
-[Source code](https://github.com/EyeCrasher07/what-is-going-on) · [Issues](https://github.com/EyeCrasher07/what-is-going-on/issues) · [Modrinth](https://modrinth.com/project/what-is-going-on) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/what-is-going-on-wigo) · [Contact](https://guns.lol/eyecrasher)
+[Source code](https://github.com/eyecrasher0/what-is-going-on) · [Issues](https://github.com/eyecrasher0/what-is-going-on/issues) · [Modrinth](https://modrinth.com/project/what-is-going-on) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/what-is-going-on-wigo) · [Contact](https://guns.lol/eyecrasher)

@@ -17,7 +17,7 @@ public final class WigoForgeClient {
     private static void keys(FMLClientSetupEvent event) {
         event.enqueueWork(()->{
             WigoClient.initialize();
-            net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(WigoClient.settingsKey());
+            net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(WigoClient.settingsKey());net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(WigoClient.sharingKey());
         });
         ForgePlatform.clientReceiver(WigoClient::receive);
     }

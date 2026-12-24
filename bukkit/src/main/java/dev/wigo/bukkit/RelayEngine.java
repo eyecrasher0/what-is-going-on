@@ -39,8 +39,10 @@ public final class RelayEngine {
     public void disconnect(UUID id){pendingTexts.values().removeIf(p->p.source.equals(id)||p.viewer.equals(id));Peer removed=peers.remove(id);if(removed!=null)for(UUID viewer:removed.watchers)send(viewer,base(removed,"close"),false);for(Peer p:peers.values())p.watchers.remove(id);}
     public void receive(UUID id,String channel,byte[] data){
         Peer p=peers.computeIfAbsent(id,Peer::new);
-        long bucket=System.nanoTime()/50_000_000L;if(p.inputBucket!=bucket){p.inputBucket=bucket;p.inputs=0;p.inputBytes=0;}
-        if(++p.inputs>24||(p.inputBytes+=data.length)>512*1024)return;
+        // Everything a client sent during a server pause arrives at once. Only a sustained flood is dropped.
+        if(!p.inputs.take(1)||!p.inputBytes.take(data.length)){p.lost=true;return;}
+        // Frames build on each other, so ask for a fresh start once the flood is over.
+        if(p.lost){if(!p.inputs.recovered()||!p.inputBytes.recovered())return;p.lost=false;recover(p);return;}
         try{
             JsonObject j=WireFrames.decode(data,channel.equals("wigo:activity_v4")?1024:Wire.MAX_TEXT,p.wire);
             if(deeper(j,MAX_DEPTH))throw new IllegalArgumentException("Message depth");
@@ -63,9 +65,10 @@ public final class RelayEngine {
             }
             gui(p,j);
         }catch(RuntimeException malformed){
-            p.scene=null;p.wire.resetEncoder();send(p.id,message("network_reset"),true);resync(p);
+            recover(p);
         }
     }
+    private void recover(Peer p){p.scene=null;p.wire.resetEncoder();send(p.id,message("network_reset"),true);resync(p);}
     private void hello(Peer p,JsonObject j){
         if(p.wire.negotiated)return;
         if(!j.has("dictionary")||!WireDictionary.HASH.equals(j.get("dictionary").getAsString())||!j.has("format")||j.get("format").getAsInt()!=5){
@@ -219,7 +222,7 @@ public final class RelayEngine {
     private static JsonObject base(Peer p,String op){var j=message(op);j.addProperty("actor",p.id.toString());j.addProperty("session",p.session);return j;}
     private static final class Peer {
         String module="";Set<String> experimentalMods=dev.wigo.compat.Java8.set();
-        final UUID id;final WireFrames.Session wire=new WireFrames.Session();PlayerSnapshot position;String kind="none",menu="",panel="",cursorKey="",placeKey="";boolean incompatible;int failures;long lastFailure,pausedUntil;final Set<UUID> opening=new HashSet<>();long session,rulesRevision,expectedRules,policyRevision=-1,inputRevision,revision,inputBucket;
-        SharingRules rules=SharingRules.defaults();boolean share,receive,smooth,observers,demand;float yaw,x=-16,y=-16;int distance=SharingDistance.DEFAULT,count=-1,inputs,inputBytes;CursorStyle cursor=CursorStyle.ARROW;GuiScene scene;Set<UUID> watchers=new HashSet<>();JsonArray[] previous=new JsonArray[0];Peer(UUID id){this.id=id;}
+        final UUID id;final WireFrames.Session wire=new WireFrames.Session();PlayerSnapshot position;String kind="none",menu="",panel="",cursorKey="",placeKey="";boolean incompatible;int failures;long lastFailure,pausedUntil;final Set<UUID> opening=new HashSet<>();long session,rulesRevision,expectedRules,policyRevision=-1,inputRevision,revision;boolean lost;final InputBudget inputs=new InputBudget(480,2400),inputBytes=new InputBudget(10<<20,8<<20);
+        SharingRules rules=SharingRules.defaults();boolean share,receive,smooth,observers,demand;float yaw,x=-16,y=-16;int distance=SharingDistance.DEFAULT,count=-1;CursorStyle cursor=CursorStyle.ARROW;GuiScene scene;Set<UUID> watchers=new HashSet<>();JsonArray[] previous=new JsonArray[0];Peer(UUID id){this.id=id;}
     }
 }

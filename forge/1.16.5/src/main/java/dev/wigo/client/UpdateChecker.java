@@ -16,7 +16,7 @@ public final class UpdateChecker {
     public enum State { CHECKING, AVAILABLE, CURRENT, NO_RELEASE, FAILED }
     @com.github.bsideup.jabel.Desugar
     public record Result(State state,String version) {}
-    private static final URI API=URI.create("https://api.github.com/repos/EyeCrasher07/what-is-going-on/releases?per_page=100");
+    private static final URI API=URI.create("https://api.github.com/repos/eyecrasher0/what-is-going-on/releases?per_page=5");
     private static volatile Result result=new Result(State.CHECKING,"");
     private static boolean started;
     private UpdateChecker(){}
@@ -32,15 +32,17 @@ public final class UpdateChecker {
     }
     private static JsonArray fetch() throws IOException {
         HttpURLConnection connection=(HttpURLConnection)API.toURL().openConnection();
-        connection.setConnectTimeout(5000);connection.setReadTimeout(5000);connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(5000);connection.setReadTimeout(5000);
+        // GitHub redirects when a repository or its owner is renamed.
+        connection.setInstanceFollowRedirects(true);
         connection.setRequestProperty("User-Agent","WIGO/"+BuildInfo.version());
         connection.setRequestProperty("Accept","application/vnd.github+json");
         connection.setRequestProperty("X-GitHub-Api-Version","2026-03-10");
         try {
             if(connection.getResponseCode()!=200)throw new IOException("GitHub HTTP "+connection.getResponseCode());
             try(var input=connection.getInputStream()) {
-                byte[] data=dev.wigo.compat.Java8.readNBytes(input,2*1024*1024+1);
-                if(data.length>2*1024*1024)throw new IOException("GitHub response exceeds limit");
+                byte[] data=dev.wigo.compat.Java8.readNBytes(input,4*1024*1024+1);
+                if(data.length>4*1024*1024)throw new IOException("GitHub response exceeds limit");
                 return new com.google.gson.JsonParser().parse(new String(data,StandardCharsets.UTF_8)).getAsJsonArray();
             }
         }finally{connection.disconnect();}

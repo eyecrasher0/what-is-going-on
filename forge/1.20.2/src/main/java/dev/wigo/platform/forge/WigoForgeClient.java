@@ -16,7 +16,7 @@ public final class WigoForgeClient {
     }
     private static void keys(RegisterKeyMappingsEvent event) {
         WigoClient.initialize();
-        event.register(WigoClient.settingsKey());
+        event.register(WigoClient.settingsKey());event.register(WigoClient.sharingKey());
         ForgePlatform.clientReceiver(WigoClient::receive);
     }
     private static void tick(TickEvent.ClientTickEvent event) {

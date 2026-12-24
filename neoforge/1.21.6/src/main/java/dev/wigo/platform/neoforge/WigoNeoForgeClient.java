@@ -17,7 +17,7 @@ public final class WigoNeoForgeClient {
     public WigoNeoForgeClient(IEventBus modBus) {
         GuiRendererFactory.install(NeoGuiRendererFactory::create);
         modBus.addListener((RegisterKeyMappingsEvent event)->{
-            WigoClient.initialize();event.register(WigoClient.settingsKey());
+            WigoClient.initialize();event.register(WigoClient.settingsKey());event.register(WigoClient.sharingKey());
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event)->{
             WigoClient.tick(Minecraft.getInstance());

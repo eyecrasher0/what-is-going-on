@@ -15,7 +15,7 @@ public final class WigoNeoForgeClient {
     public WigoNeoForgeClient(IEventBus modBus) {
         LegacyNeoForgePlatform.clientReceiver(WigoClient::receive);
         modBus.addListener((RegisterKeyMappingsEvent event)->{
-            WigoClient.initialize();event.register(WigoClient.settingsKey());
+            WigoClient.initialize();event.register(WigoClient.settingsKey());event.register(WigoClient.sharingKey());
         });
         NeoForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent event)->{
             if(event.phase!=TickEvent.Phase.END)return;

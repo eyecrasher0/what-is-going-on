@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1
+
+- Fixed menus, titles and viewer counts getting lost after a short server freeze. If sharing rules were lost this way, sharing stopped until you changed a setting.
+- Fixed WIGO sometimes not connecting to the server plugin until you rejoined.
+- Fixed the plugin disconnecting players from busy servers after a freeze.
+- Fixed the update check, which stopped working when the GitHub repository moved. It would also have failed once the project had more releases.
+- Fixed a new panel sometimes not appearing with more than eight players sharing nearby.
+- Added a key that turns sharing your menus on or off. It has no default key; choose one in Controls.
+- Added a chat message when a new WIGO version is available. It appears once per version.
+
 ## 1.1.0
 
 - Added Minecraft 26.4 builds for Fabric, Forge and NeoForge.

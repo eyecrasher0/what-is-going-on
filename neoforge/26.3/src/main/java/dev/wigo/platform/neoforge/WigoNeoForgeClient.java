@@ -18,7 +18,7 @@ public final class WigoNeoForgeClient {
     public WigoNeoForgeClient(IEventBus modBus) {
         GuiRendererFactory.install(NeoGuiRendererFactory::create);
         modBus.addListener((RegisterKeyMappingsEvent event)->{
-            WigoClient.initialize();event.register(WigoClient.settingsKey());event.registerCategory(WigoClient.settingsKey().getCategory());
+            WigoClient.initialize();event.register(WigoClient.settingsKey());event.register(WigoClient.sharingKey());event.registerCategory(WigoClient.settingsKey().getCategory());
         });
         modBus.addListener((RegisterClientPayloadHandlersEvent event)->event.register(Wire.State.TYPE,(payload,context)->WigoClient.receive(payload.json())));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event)->{

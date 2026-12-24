@@ -37,7 +37,8 @@ public final class WigoClient {
     private static int lastCursorStyle=-1;
     private static Set<String> blockedMenus=Set.of();
     public static boolean serverAllows(String id) {return !blockedMenus.contains(id);}
-    private static KeyMapping settingsKey;
+    private static KeyMapping settingsKey,sharingKey;
+    private static long resendAt,lastResend;
     public static boolean connected;
     public static int observerCount;
     private static int maxSharingDistance=dev.wigo.config.SharingDistance.DEFAULT;
@@ -60,6 +61,11 @@ public final class WigoClient {
         Settings.enabled=value;Settings.save();lastActivity=null;
         menus.clear();PanelRenderer.close();observerCount=0;
         if(!value){GuiCapture.reset();DragPreview.reset();}
+    }
+    private static void toggleSharing(Minecraft mc) {
+        if(!Settings.enabled) {Notices.overlay(mc,"wigo.notice.disabled");return;}
+        Settings.share=!Settings.share;Settings.save();
+        Notices.overlay(mc,Settings.share?"wigo.notice.sharing.on":"wigo.notice.sharing.off");
     }
     public static String statusKey() {
         if(Minecraft.getInstance().level==null)return "wigo.settings.server.none";
@@ -104,8 +110,11 @@ public final class WigoClient {
         localTranslations=new LocalTranslations();ProtocolText.provider(localTranslations);
         settingsKey = new KeyMapping("key.wigo.settings", org.lwjgl.glfw.GLFW.GLFW_KEY_F8,
                 "key.category.wigo.controls");
+        // Unbound by default.
+        sharingKey = new KeyMapping("key.wigo.sharing", -1, "key.category.wigo.controls");
     }
     public static KeyMapping settingsKey() { return settingsKey; }
+    public static KeyMapping sharingKey() { return sharingKey; }
     public static void joined() {
         reset(); connected=Platform.get().canSendActivity();
         var peer=networkPeer();if(peer!=null)peer.clientSide=true;
@@ -151,7 +160,9 @@ public final class WigoClient {
                         &&count>=0&&count<=1000000)observerCount=count;
                 return;
             }
-            if(op.equals("network_reset")) {var peer=networkPeer();if(peer!=null)peer.resetEncoder();GuiCapture.resync();lastActivity=null;return;}
+            if(op.equals("network_reset")) {var peer=networkPeer();if(peer!=null)peer.resetEncoder();GuiCapture.resync();lastActivity=null;
+                // The server may have missed the sharing rules or a title too. Not more often than every five seconds.
+                if(resendAt==0)resendAt=Math.max(System.currentTimeMillis(),lastResend+5000);return;}
             if(op.equals("decode_error")) {resetIncoming();return;}
             if(op.equals("text_request")) {
                 var ref=json.get("reference");ProtocolText.validate(ref,2048);var parts=ref.getAsJsonObject().getAsJsonArray("$text");
@@ -199,7 +210,7 @@ public final class WigoClient {
                 return;
             }
             if (op.equals("open")) {
-                if (!menus.containsKey(owner) && menus.size() >= 8) return;
+                if (!menus.containsKey(owner) && menus.size() >= 16) return; // A new panel can arrive just before an old one closes.
                 RemoteMenu next = new RemoteMenu(owner);
                 next.accept(json, mc.level.registryAccess());
                 menus.put(owner, next);
@@ -247,7 +258,11 @@ public final class WigoClient {
             }
             mc.setScreen(new WigoHomeScreen(previous));
         }
+        while (sharingKey.consumeClick()) if (mc.player != null) toggleSharing(mc);
         if (mc.player == null || mc.level == null || !Platform.get().canSendActivity()) return;
+        if(resendAt!=0&&System.currentTimeMillis()>=resendAt) {
+            resendAt=0;lastResend=System.currentTimeMillis();sentRules=-1;lastTitleSession=-1;lastCursorStyle=-1;
+        }
         if(waitingSince.values().stream().anyMatch(since->System.currentTimeMillis()-since>10000))resetIncoming();
         connected = true;
         Notices.tick(mc);
@@ -357,7 +372,7 @@ public final class WigoClient {
         menus.clear(); PanelRenderer.close(); GuiCapture.reset();
         lastScreen = null; lastActivity = null; lastKind = "none"; session = 0; ticks = 0; receivedBytes = 0; connected = false;
         lastTitle = null; lastTitleSession = -1;
-        sentRules=-1;blockedMenus=Set.of();
+        resendAt=lastResend=0;sentRules=-1;blockedMenus=Set.of();
         lastCursorStyle=-1;
         helloTime=serverOffset=0;
         observerCount=0;maxSharingDistance=dev.wigo.config.SharingDistance.DEFAULT;personalDistance=true;

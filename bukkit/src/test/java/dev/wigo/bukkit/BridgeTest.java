@@ -8,7 +8,7 @@ import java.util.*;
 public final class BridgeTest {
     private static int checks;
     private static void require(boolean pass,String name){checks++;if(!pass)throw new AssertionError(name);}
-    public static void main(String[] args){frames();earlyHello();menuTransition();relay();experimental();isolation();vanished();handshake();traffic();policy();MenuConfigTest.run();System.out.println("WIGO BUKKIT BRIDGE PASSED: "+checks+" checks");}
+    public static void main(String[] args){frames();earlyHello();menuTransition();relay();experimental();isolation();vanished();handshake();traffic();burst();policy();MenuConfigTest.run();System.out.println("WIGO BUKKIT BRIDGE PASSED: "+checks+" checks");}
     private static void frames(){
         for(boolean compact:new boolean[]{false,true}){
             var a=new WireFrames.Session();a.compact=compact;a.shortText=true;var b=new WireFrames.Session();b.compact=compact;
@@ -196,6 +196,23 @@ public final class BridgeTest {
             require(sent.size()==1&&sent.get(0).get("op").getAsString().equals("cursor")&&sent.get(0).get("x").getAsFloat()==i,"Every cursor step is sent, and nothing else");}
         int before=room.log.get(viewer).size();room.open(owner,20,5);room.engine.tick(now+1500);
         require(room.log.get(viewer).size()==before+2&&ops(room.log,viewer,"distance").get(0).get("distance").getAsInt()==5&&ops(room.log,viewer,"side").size()==1,"A changed distance is sent once");
+    }
+    /** After a server pause, everything the client sent meanwhile arrives at once. */
+    private static void burst(){
+        long now=System.currentTimeMillis();var room=new Room();UUID owner=room.join("Owner",0,now),viewer=room.join("Viewer",1,now);
+        room.open(owner,0,8);room.watch(viewer);room.engine.tick(now);
+        var menu=new JsonObject();menu.addProperty("version",4);menu.addProperty("kind","unsupported");menu.addProperty("menu","wigo:unsupported");menu.addProperty("share",true);menu.addProperty("receive",false);menu.addProperty("observers",true);menu.addProperty("y",0);
+        for(int i=0;i<60;i++){menu.addProperty("session",i<59?1:2);menu.addProperty("x",i);room.engine.receive(owner,"wigo:activity_v4",WireFrames.encode(menu,room.wire.get(owner),false));}
+        room.engine.tick(now+50);
+        require(ops(room.log,owner,"observers").stream().anyMatch(j->j.get("session").getAsLong()==2&&j.get("count").getAsInt()==1),"A menu opened during a server pause is not lost");
+        require(ops(room.log,owner,"network_reset").isEmpty(),"A normal burst needs no recovery");
+        for(int i=0;i<4000;i++){menu.addProperty("x",i%500);room.engine.receive(owner,"wigo:activity_v4",WireFrames.encode(menu,room.wire.get(owner),false));}
+        require(ops(room.log,owner,"network_reset").isEmpty(),"A flood is not answered");
+        try{Thread.sleep(2700);}catch(InterruptedException stop){throw new AssertionError(stop);}
+        menu.addProperty("session",3);room.engine.receive(owner,"wigo:activity_v4",WireFrames.encode(menu,room.wire.get(owner),false));
+        require(ops(room.log,owner,"network_reset").size()==1,"The client is asked for a fresh start once after a flood");
+        room.wire.get(owner).resetEncoder();room.engine.receive(owner,"wigo:activity_v4",WireFrames.encode(menu,room.wire.get(owner),false));room.engine.tick(now+100);
+        require(ops(room.log,owner,"observers").stream().anyMatch(j->j.get("session").getAsLong()==3&&j.get("count").getAsInt()==1),"Menus work again after a flood");
     }
     private static List<JsonObject> ops(Map<UUID,List<JsonObject>> log,UUID id,String op){return log.getOrDefault(id,List.of()).stream().filter(j->j.has("op")&&j.get("op").getAsString().equals(op)).toList();}
     private static void input(RelayEngine engine,UUID id,JsonObject j,WireFrames.Session wire){engine.receive(id,"wigo:gui_v4",WireFrames.encode(j,wire,false));}

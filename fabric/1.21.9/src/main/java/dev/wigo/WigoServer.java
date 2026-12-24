@@ -30,10 +30,8 @@ public final class WigoServer {
             if(NetworkControl.receive(player,json))return;
             if (json.get("version").getAsInt() != Wire.VERSION) return;
             Activity a = activities.computeIfAbsent(player.getUUID(), id -> new Activity());
-            // At most two small activity messages per server tick.
-            int tick = player.level().getServer().getTickCount();
-            if (a.inputTick != tick) { a.inputTick = tick; a.inputCount = 0; }
-            if (++a.inputCount > 2) return;
+            // The client sends the newest state only once, so a dropped message is asked for again later.
+            if (!a.inputs.take(1)) { a.lost = true; return; }
             String kind = json.get("kind").getAsString();
             if (!Set.of("none", "chest", "inventory", "gui", "unsupported").contains(kind)) return;
             long session = json.get("session").getAsLong();
@@ -95,9 +93,7 @@ public final class WigoServer {
             if(packet.get("op").getAsString().equals("experimental_caps")){activities.computeIfAbsent(player.getUUID(),id->new Activity()).experimentalMods=ExperimentalAccess.read(packet);return;}
             if(packet.get("op").getAsString().equals("share_rules")) {
                 Activity a=activities.computeIfAbsent(player.getUUID(),id->new Activity());
-                int tick=player.level().getServer().getTickCount();
-                if(a.rulesTick!=tick){a.rulesTick=tick;a.rulesCount=0;}
-                if(++a.rulesCount>2)return;
+                if(!a.inputs.take(1)){a.lost=true;return;}
                 long revision=packet.get("revision").getAsLong();
                 if(revision<1||revision<a.rulesRevision)return;
                 SharingRules rules=SharingRules.parse(packet.getAsJsonObject("rules"));
@@ -105,9 +101,7 @@ public final class WigoServer {
             }
             Activity a = activities.get(player.getUUID());
             if (a == null || !a.share || !a.needed || !valid(player)) return;
-            int tick = player.level().getServer().getTickCount();
-            if (a.guiTick != tick) { a.guiTick = tick; a.guiCount = 0; }
-            if (++a.guiCount > 12) return;
+            if (!a.guiInputs.take(1)) { a.lost = true; return; }
             if((a.kind.equals("chest")||a.kind.equals("inventory"))&&packet.get("op").getAsString().equals("drag")) {
                 if(!valid(player)||packet.get("session").getAsLong()!=a.session||packet.get("window").getAsInt()!=a.window)return;
                 int type=packet.get("type").getAsInt();var slots=packet.getAsJsonArray("slots");
@@ -129,6 +123,9 @@ public final class WigoServer {
             int since=connectedSince.computeIfAbsent(player.getUUID(),id->server.getTickCount());
             if(!ServerMenus.allowClientsWithoutMod()&&!Platform.get().canSend(player)&&server.getTickCount()-since>=200) {player.connection.disconnect(net.minecraft.network.chat.Component.literal("This server requires WIGO on your client. Install WIGO for your Minecraft version and reconnect."));continue;}
             Activity a=activities.get(player.getUUID());
+            if(a!=null&&a.lost&&a.inputs.recovered()&&a.guiInputs.recovered()&&player.connection!=null&&Platform.get().canSend(player)) {
+                a.lost=false;GuiRelay.invalidateSource(player);Platform.get().send(player,Wire.State.legacy("{\"op\":\"network_reset\"}"));
+            }
             if(a!=null&&a.policyRevision!=ServerMenus.revision()&&player.connection!=null&&Platform.get().canSend(player)) {
                 JsonObject rules=new JsonObject();rules.addProperty("op","server_rules");
                 JsonArray blocked=new JsonArray();ServerMenus.blocked().stream().sorted().forEach(blocked::add);rules.add("blocked",blocked);
@@ -402,14 +399,14 @@ public final class WigoServer {
         CursorStyle cursorStyle=CursorStyle.ARROW;
         SharingRules rules=SharingRules.defaults();
         long expectedRules,rulesRevision,policyRevision=-1;
-        int rulesTick=-1,rulesCount;
+        final dev.wigo.protocol.InputBudget inputs=new dev.wigo.protocol.InputBudget(40,200),guiInputs=new dev.wigo.protocol.InputBudget(240,1200);boolean lost;
         DragInput drag;
-        String kind = "none",panel="",menu=""; long session; int window, hover = -1, inputTick = -1, inputCount;
+        String kind = "none",panel="",menu=""; long session; int window, hover = -1;
         JsonElement title;
         JsonObject labels;
         float x = -16, y = -16, yaw; boolean share = true, receive = true, smooth;
         int distance=SharingDistance.DEFAULT,observerCount=-1;boolean observers;long observerSession=-1;
-        boolean needed,richText; long demandSession = -1; int guiTick = -1, guiCount;
+        boolean needed,richText; long demandSession = -1;
     }
     private static final class Flow {
         CursorStyle cursorStyle=CursorStyle.ARROW;

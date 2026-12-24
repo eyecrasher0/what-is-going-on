@@ -4,7 +4,7 @@ Relays shared WIGO menus on Paper, Spigot, Purpur and Folia. Players need the WI
 
 ## Installation
 
-1. Put `wigo-bukkit-1.1.0.jar` in the server's `plugins` folder.
+1. Put `wigo-bukkit-1.1.1.jar` in the server's `plugins` folder.
 2. Restart the server. Install the WIGO mod for the matching Minecraft version on participating clients.
 3. Open **F8 > Settings** to configure sharing and panel appearance.
 
@@ -41,4 +41,4 @@ Use JDK 17 from the repository root:
 ./bukkit/gradlew -p bukkit build
 ```
 
-The installable JAR is `bukkit/build/libs/wigo-bukkit-1.1.0.jar`. The `-slim` JAR is not an installable distribution.
+The installable JAR is `bukkit/build/libs/wigo-bukkit-1.1.1.jar`. The `-slim` JAR is not an installable distribution.

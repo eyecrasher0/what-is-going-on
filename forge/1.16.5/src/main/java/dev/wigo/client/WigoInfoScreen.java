@@ -10,8 +10,8 @@ import java.util.*;
 public final class WigoInfoScreen extends WigoScreen {
     public static final List<URI> LINKS=dev.wigo.compat.Java8.list(
         URI.create("https://guns.lol/eyecrasher"),
-        URI.create("https://github.com/EyeCrasher07/what-is-going-on"),
-        URI.create("https://github.com/EyeCrasher07/what-is-going-on/issues"),
+        URI.create("https://github.com/eyecrasher0/what-is-going-on"),
+        URI.create("https://github.com/eyecrasher0/what-is-going-on/issues"),
         URI.create("https://modrinth.com/project/what-is-going-on"),
         URI.create("https://www.curseforge.com/minecraft/mc-mods/what-is-going-on-wigo"));
     private final List<Button> links=new ArrayList<>();

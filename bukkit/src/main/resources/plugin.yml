@@ -5,7 +5,7 @@ api-version: '1.16'
 folia-supported: true
 author: EyeCrasher
 description: Share nearby players' vanilla menus with WIGO clients.
-website: https://github.com/EyeCrasher07/what-is-going-on
+website: https://github.com/eyecrasher0/what-is-going-on
 commands:
   wigo:
     description: Show WIGO status or reload its configuration.

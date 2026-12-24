@@ -102,7 +102,7 @@ public final class MirrorStateTest {
         ShortTextTest.run();RichTextTest.run();
         dev.wigo.config.MenuConfigTest.run();
         dev.wigo.config.SharingRulesTest.run();
-        dev.wigo.client.SettingsFileTest.run();
+        dev.wigo.client.SettingsFileTest.run();InputBudgetTest.run();
         dev.wigo.client.PanelShapeTest.run();
         dev.wigo.client.PanelLightingTest.run();
         dev.wigo.client.UpdateCheckerTest.run();

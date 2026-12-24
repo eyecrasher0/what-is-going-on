@@ -12,7 +12,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 public final class WigoFabricClient implements ClientModInitializer {
     @Override public void onInitializeClient() {
         WigoClient.initialize();
-        KeyBindingHelper.registerKeyBinding(WigoClient.settingsKey());
+        KeyBindingHelper.registerKeyBinding(WigoClient.settingsKey());KeyBindingHelper.registerKeyBinding(WigoClient.sharingKey());
         ClientPlayNetworking.registerGlobalReceiver(LegacyFabricPackets.STATE,(packet,player,sender)->WigoClient.receive(((Wire.State)packet.payload()).json()));
         ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->client.execute(WigoClient::joined));
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->client.execute(WigoClient::disconnected));

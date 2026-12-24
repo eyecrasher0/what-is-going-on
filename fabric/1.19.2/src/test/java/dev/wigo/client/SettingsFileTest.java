@@ -51,6 +51,7 @@ public final class SettingsFileTest {
             Settings.toggleMenu("minecraft:friends");Settings.load();
             check(Settings.menuEnabled("minecraft:friends"),"A private screen that was enabled on purpose stays enabled");
             Settings.resetMyMenus();check(!Settings.menuEnabled("minecraft:friends"),"Reset returns to the private defaults");
+            Settings.notifiedUpdate="9.9.9";Settings.save();Settings.notifiedUpdate="";Settings.load();check(Settings.notifiedUpdate.equals("9.9.9"),"An update is announced once");
             Settings.resetOtherMenus();check(Settings.maxPanels==PanelChoice.MAX_PANELS&&!Settings.hidesAnyone(),"Reset shows every panel again");
             UUID id=UUID.randomUUID();check(Settings.hidePlayer(new SharingRules.PlayerRef("One",id))&&!Settings.hidePlayer(new SharingRules.PlayerRef("One",id)),"No duplicates");
             check(Settings.hides(id,"Renamed")&&!Settings.hides(UUID.randomUUID(),"One"),"A saved UUID survives renaming and does not match a copied name");
